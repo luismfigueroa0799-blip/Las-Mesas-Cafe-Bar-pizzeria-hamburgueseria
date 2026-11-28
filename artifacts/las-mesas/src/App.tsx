@@ -411,14 +411,6 @@ function App() {
 
 
   // ===== Portada: pedidos, reservas y la información del local =====
-  const pizzaDestacada = productos.find((p) => p.category_slug === 'pizzas' && p.disponible !== false && p.image_url)
-    ?? productos.find((p) => p.category_slug === 'pizzas' && p.disponible !== false && /la simple/i.test(p.name))
-    ?? productos.find((p) => p.category_slug === 'pizzas' && p.disponible !== false);
-  const destacados = [
-    { producto: pizzaDestacada, foto: '/assets/hero-pizza-oven-optimized.jpg', ilustrativa: !pizzaDestacada?.image_url },
-    { producto: productos.find((p) => /^la encerrona$/i.test(p.name.trim()) && p.disponible !== false), foto: '/images/La-Encerrona.jpg' },
-    { producto: productos.find((p) => /^croquetas de pollo o atún$/i.test(p.name.trim()) && p.disponible !== false), foto: '/assets/croquetas-pollo.jpg' },
-  ];
   const agregarDesdeCarta: NonNullable<React.ComponentProps<typeof ProductCard>['onAddToCart']> = (product) => {
     addToCart({
       id: String(product.id || product.name),
@@ -450,19 +442,6 @@ function App() {
                 ))}
               </div>
             </fieldset>
-          )}
-          {destacados.some(({ producto }) => producto) && (
-            <div className="menu-featured">
-              <h3>{t('home.selection.title')}</h3>
-              <div className="home-menu-selection-grid">
-                {destacados.map(({ producto, foto, ilustrativa }) => producto && (
-                  <div key={producto.id}>
-                    <ProductCard product={{ ...producto, image_url: producto.image_url || foto }} onAddToCart={agregarDesdeCarta} showSizeSelector={false} />
-                    {ilustrativa && <small>{t('home.selection.illustration')}</small>}
-                  </div>
-                ))}
-              </div>
-            </div>
           )}
           <div className="menu-experience">
             <div
