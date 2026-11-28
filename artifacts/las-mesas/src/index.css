@@ -3038,3 +3038,24 @@ html.dark .cart-floating { color: #261A15 !important; }
   text-underline-offset: 3px;
 }
 .site-footer-compact p { margin: 9px 0 0; font-size: .75rem; line-height: 1.5; }
+
+
+/* Mobile storefront: compact header and order-first hero. */
+@media (max-width: 760px) {
+  .topline { min-height: 26px; padding-block: 4px; font-size: .65rem; }
+  .site-topbar .site-header, .site-topbar .site-header.compact { height: 62px; padding-inline: 14px; gap: 6px; }
+  .site-header .brand .brand-seal { width: 54px; height: 54px; object-fit: contain; }
+  .site-header .header-controles { gap: 8px; }
+  .site-header .site-language { min-height: 44px; padding-inline: 7px; gap: 4px; }
+  .site-header .theme-toggle { width: 44px; height: 44px; }
+  .home-hero-content { padding: clamp(190px, 52vw, 330px) 20px 24px; }
+  .home-hero .home-hero-title { font-size: clamp(1.95rem, 7.2vw, 3.15rem); margin-bottom: 14px; line-height: 1.12; }
+  .home-hero-desc { font-size: .94rem; line-height: 1.5; margin-bottom: 18px; }
+  .home-hero-scene::after { background: linear-gradient(0deg, #261A15 30%, #261A15F5 43%, #261A1566 63%, transparent 86%); }
+  .home-hero .home-hero-cta { width: 100%; justify-content: center; min-height: 50px; }
+  .home-hero .home-hero-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
+  .home-hero .home-hero-links a { justify-content: center; text-align: center; padding: 8px; line-height: 1.25; }
+  .home-hero + #carta { padding-top: 32px; }
+  .cart-floating { width: 50px; height: 50px; }
+  .cart-floating svg { width: 21px; height: 21px; }
+}
