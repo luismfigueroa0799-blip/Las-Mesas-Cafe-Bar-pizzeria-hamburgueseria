@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
 import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, Star, Sun, X } from 'lucide-react';
 import './index.css';
@@ -158,6 +158,12 @@ function App() {
     : '';
   const rutaActual = location.replace(/\/+$/, '').toLowerCase();
   const esInicio = rutaActual === '' || rutaActual === '/';
+  useLayoutEffect(() => {
+    if (!esInicio || window.location.hash !== '#carta') return;
+    const { pathname, search } = window.location;
+    window.history.replaceState(window.history.state, '', pathname + search);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [esInicio]);
   const mostrarCarritoFlotante = esInicio || rutaActual === '/carta';
   const esRutaLogin = rutaActual === '/login';
   const esRutaVinculacion = rutaActual === '/admin/vincular';
@@ -449,7 +455,7 @@ function App() {
 
   const paginaCarta = (
     <>
-      <section className="menu-section section-pad" id="carta">
+      <section className="menu-section section-pad" id="carta" tabIndex={-1}>
         <div className="shell">
           <div className="menu-heading"><div><p className="eyebrow"><span className="gold-dot" /> {t('carta.titulo')}</p><h2>{t('carta.titulo')}<span>.</span></h2><p className="section-lede">{t('carta.desc')}</p></div><a className="button button-outline" href="/assets/carta-las-mesas.pdf" download="carta-las-mesas.pdf" data-testid="link-download-menu">{t('carta.descargar')} <ArrowDown size={16} /></a></div>
           {mesaActual ? (
@@ -541,9 +547,14 @@ function App() {
           {t('home.hero.titulo1')}<br /><em>{t('home.hero.titulo2')}</em>
         </h1>
         <p className="home-hero-desc">{t('home.hero.desc2')}</p>
-        <a className="home-hero-cta" href="#carta" data-testid="link-ver-carta-inicio">
+        <button type="button" className="home-hero-cta" data-testid="link-ver-carta-inicio"
+          onClick={() => {
+            const carta = document.getElementById('carta');
+            carta?.focus({ preventScroll: true });
+            carta?.scrollIntoView({ block: 'start', behavior: 'instant' });
+          }}>
           {t('home.order.now')} <ArrowRight size={18} aria-hidden="true" />
-        </a>
+        </button>
         <div className="home-hero-links">
           <Link href="/reservas" data-testid="link-reservar-inicio">{t('home.acceso.reserva')}</Link>
           <Link href="/celebraciones" data-testid="link-celebraciones-inicio">{t('home.acceso.celebraciones')}</Link>
