@@ -1845,12 +1845,13 @@ html.dark .cart-select-entrega option {
   width: min(54%, 780px);
   padding: clamp(48px, 8vw, 120px) clamp(24px, 6.5vw, 105px);
 }
-.home-hero-title {
+.home-hero .home-hero-title {
   margin: 0 0 20px;
-  color: #FFF5E6;
+  color: #FFF5E6 !important;
+  text-shadow: 0 2px 14px #160D09;
   font-family: var(--app-font-serif, Georgia, serif);
   font-size: clamp(2.5rem, 4.55vw, 4.65rem);
-  line-height: .98;
+  line-height: 1.08;
   text-wrap: balance;
 }
 .home-hero-title em, html.dark .home-hero-title em { color: #F2C579; font-style: italic; }
@@ -1891,7 +1892,7 @@ html.dark .home-hero .home-hero-cta { color: #29190F !important; }
 @media (max-width: 760px) {
   .home-hero { min-height: 0; align-items: end; }
   .home-hero-content { width: 100%; padding: clamp(228px, 55vw, 364px) 24px 30px; }
-  .home-hero-title { font-size: clamp(2.3rem, 8vw, 3.55rem); }
+  .home-hero .home-hero-title { font-size: clamp(2.3rem, 8vw, 3.55rem); }
   .home-hero-scene-image { inset: 0 0 auto; width: 100%; height: 67%; object-position: 52% 66%; }
   .home-hero-scene::after { background: linear-gradient(0deg, #261A15 26%, #261A15F0 38%, #261A1536 65%, transparent 83%); }
 }
