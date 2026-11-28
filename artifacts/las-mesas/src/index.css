@@ -2902,3 +2902,55 @@ html:not(.dark) .reservation-form .field-grid :is(input, select, textarea) {
   color: #261A15;
   border-color: #B6A08D;
 }
+
+.home-menu-selection {
+  background: var(--fondo-web);
+  color: var(--texto-oscuro);
+}
+.home-menu-selection h2 {
+  margin: 0 0 28px;
+  font-family: var(--app-font-serif, Georgia, serif);
+  font-size: clamp(1.85rem, 4vw, 3.05rem);
+}
+.home-menu-selection-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(18px, 3vw, 36px);
+}
+.home-menu-selection-item { min-width: 0; }
+.home-menu-selection-item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.home-menu-selection-info {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+}
+.home-menu-selection-info h3 {
+  margin: 0;
+  font-family: var(--app-font-serif, Georgia, serif);
+  font-size: clamp(1.1rem, 2vw, 1.4rem);
+}
+.home-menu-selection-info strong { white-space: nowrap; }
+.home-menu-selection-item > p { margin: 5px 0 0; font-size: .75rem; }
+.home-menu-selection .home-menu-selection-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 24px;
+  color: #A5422D !important;
+  font-weight: 750;
+  text-underline-offset: 4px;
+}
+html.dark .home-menu-selection .home-menu-selection-link { color: #F0A58C !important; }
+@media (max-width: 650px) {
+  .home-menu-selection-grid { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+}

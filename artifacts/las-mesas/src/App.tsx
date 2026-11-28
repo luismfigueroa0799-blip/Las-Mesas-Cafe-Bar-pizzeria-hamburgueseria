@@ -404,6 +404,16 @@ function App() {
 
 
   // ===== Portada: pedidos, reservas y la información del local =====
+  const pizzaDestacada = productos.find((p) => p.category_slug === 'pizzas' && p.disponible !== false && p.image_url)
+    ?? productos.find((p) => p.category_slug === 'pizzas' && p.disponible !== false && /la simple/i.test(p.name))
+    ?? productos.find((p) => p.category_slug === 'pizzas' && p.disponible !== false);
+  const destacados = [
+    { producto: pizzaDestacada, foto: '/assets/hero-pizza-oven-optimized.jpg', ilustrativa: !pizzaDestacada?.image_url },
+    { producto: productos.find((p) => /^la encerrona$/i.test(p.name.trim()) && p.disponible !== false), foto: '/images/La-Encerrona.jpg' },
+    { producto: productos.find((p) => /^croquetas de pollo o atún$/i.test(p.name.trim()) && p.disponible !== false), foto: '/assets/croquetas-pollo.jpg' },
+  ];
+  const cartaInicioUrl = mesaActual ? `/carta?mesa=${encodeURIComponent(mesaActual)}` : '/carta';
+
   const paginaInicio = (
     <>
     <section className="home-hero" aria-labelledby="home-title">
@@ -412,7 +422,7 @@ function App() {
           {t('home.hero.titulo1')}<br /><em>{t('home.hero.titulo2')}</em>
         </h1>
         <p className="home-hero-desc">{t('home.hero.desc2')}</p>
-        <Link className="home-hero-cta" href={mesaActual ? `/carta?mesa=${encodeURIComponent(mesaActual)}` : '/carta'} data-testid="link-ver-carta-inicio">
+        <Link className="home-hero-cta" href={cartaInicioUrl} data-testid="link-ver-carta-inicio">
           {t('home.hero.verCarta')} <ArrowRight size={18} aria-hidden="true" />
         </Link>
         <div className="home-hero-links">
@@ -434,6 +444,28 @@ function App() {
         <img className="home-hero-scene-image" src="/assets/hero-pizza-oven-optimized.jpg" alt="" fetchPriority="high" />
       </div>
     </section>
+    {destacados.some(({ producto }) => producto) && (
+      <section className="home-menu-selection section-pad" aria-labelledby="home-menu-selection-title">
+        <div className="shell">
+          <h2 id="home-menu-selection-title">{t('home.selection.title')}</h2>
+          <div className="home-menu-selection-grid">
+            {destacados.map(({ producto, foto, ilustrativa }) => producto && (
+              <article className="home-menu-selection-item" key={producto.id}>
+                <img src={producto.image_url || foto} alt="" width="480" height="360" loading="lazy" decoding="async" />
+                <div className="home-menu-selection-info">
+                  <h3>{producto.name}</h3>
+                  <strong>{producto.price}</strong>
+                </div>
+                {ilustrativa && <p>{t('home.selection.illustration')}</p>}
+              </article>
+            ))}
+          </div>
+          <Link className="home-menu-selection-link" href={cartaInicioUrl}>
+            {t('home.selection.full')} <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </div>
+      </section>
+    )}
     <section className="home-about section-pad" id="conocenos" aria-labelledby="home-about-title">
       <div className="shell home-about-grid">
         <figure className="home-about-photo">
