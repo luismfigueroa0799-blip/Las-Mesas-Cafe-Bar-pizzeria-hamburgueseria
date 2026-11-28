@@ -869,15 +869,17 @@ function App() {
       </Switch>
       </main>
 
-      <footer className="site-footer">
-        <div className="shell footer-main"><a href="/" className="footer-brand"><img src="/assets/logo-las-mesas.jpeg" alt="" /><span>Pizzeria Las Mesas</span></a><p>{t('footer.lema')}</p><nav aria-label="Navegación de pie">{[[t('nav.casa'),'/local#esencia'],[t('nav.local'),'/local#local-galeria'],[t('nav.carta'),'/carta'],[t('nav.celebraciones'),'/celebraciones'],[t('nav.reserva'),'/reservas'],['Condiciones de venta','/condiciones-de-venta'],['Privacidad','/privacidad'],['Cookies','/politica-de-cookies'],['Accesibilidad','/accesibilidad']].map(([label,href]) => <a key={href} href={href}>{label}</a>)}<button className="footer-privacy-settings" type="button" onClick={() => window.dispatchEvent(new Event('lm:abrir-preferencias-privacidad'))}>Preferencias de privacidad</button></nav></div>
-        <div className="shell footer-details">
-          <div className="footer-hours"><span className="footer-label">{t('contacto.horario')}</span><div className="footer-hours-status"><span className="footer-status-dot" data-open={estadoHorario.abierto} aria-hidden="true" />{textoEstadoHorario}</div>{hours.map(([day, time]) => <p key={day}><span>{t(day)}</span><strong>{time}</strong></p>)}{listaFestivos}</div>
-          <div className="footer-contact"><span className="footer-label">{t('nav.contacto')}</span><a href={phoneHref}>{phone}</a><a href={mapsUrl} target="_blank" rel="noreferrer">Pintor Antonio Padrón, 59 · {t('contacto.comoLlegar')}</a></div>
-          <div className="footer-social min-w-0"><span className="footer-label">{t('contacto.social')}</span>{instagramUrl && <span>{t('contacto.instagram')}: <a href={instagramUrl} target="_blank" rel="noreferrer">{t('contacto.verPerfil')}</a></span>}{facebookUrl && <span>{t('contacto.facebook')}: <a href={facebookUrl} target="_blank" rel="noreferrer">{t('contacto.verPerfil')}</a></span>}{reviewsUrl && <span>{t('contacto.googleResenas')}: <a href={reviewsUrl} target="_blank" rel="noreferrer">{t('contacto.compartir')}</a></span>}</div>
+      <footer className="site-footer site-footer-compact">
+        <div className="shell">
+          <nav aria-label="Información legal">
+            <a href="/condiciones-de-venta">Condiciones de venta</a>
+            <a href="/privacidad">Privacidad</a>
+            <a href="/politica-de-cookies">Cookies</a>
+            <a href="/accesibilidad">Accesibilidad</a>
+            <button className="footer-privacy-settings" type="button" onClick={() => window.dispatchEvent(new Event('lm:abrir-preferencias-privacidad'))}>Preferencias de privacidad</button>
+          </nav>
+          <p>Condiciones de envío: Los precios de la carta son para consumo en local o recogida. Los pedidos a domicilio tienen un recargo del 25% sobre el precio de los productos y un coste de envío de 1,50 €/km (máximo 8 km).</p>
         </div>
-        <div className="shell footer-bottom"><span>© Pizzeria Las Mesas</span><span>Pintor Antonio Padrón, 59 · Las Mesas Bajas · Las Palmas de Gran Canaria</span></div>
-        <div className="shell"><p style={{ fontSize: '.7rem', opacity: .75, lineHeight: 1.6, margin: '10px 0 0' }}>Condiciones de envío: Los precios de la carta son para consumo en local o recogida. Los pedidos a domicilio tienen un recargo del 25% sobre el precio de los productos y un coste de envío de 1,50 €/km (máximo 8 km).</p></div>
       </footer>
       {mostrarCarritoFlotante && !cartOpen && (
         <button type="button" className="cart-floating" onClick={() => setCartOpen(true)}

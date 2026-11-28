@@ -3017,3 +3017,24 @@ html.dark .cart-floating { color: #261A15 !important; }
   .site-topbar .site-header { gap: 12px; }
   .site-topbar:not(:has(#menu-principal)) .site-header { flex: 1; }
 }
+
+.home-hero-links { gap: 8px; margin-top: 16px; }
+.home-hero .home-hero-links a {
+  padding: 0 13px;
+  border: 1px solid #f7dfb9;
+  border-radius: 6px;
+  background: #261A15;
+  color: #FFF5E6 !important;
+  font-weight: 700;
+  text-decoration: none;
+}
+.home-hero .home-hero-links a:hover { background: #523629; }
+.site-footer.site-footer-compact { padding-block: 16px; }
+.site-footer-compact nav { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
+.site-footer-compact nav a, .site-footer-compact .footer-privacy-settings {
+  color: #FFF5E6;
+  font-size: .8rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.site-footer-compact p { margin: 9px 0 0; font-size: .75rem; line-height: 1.5; }
