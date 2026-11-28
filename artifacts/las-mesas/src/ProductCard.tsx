@@ -38,7 +38,8 @@ const ProductCard: React.FC<ProductCardProps> = ({
   const { t } = useI18n();
   const [size, setSize] = useState(selectedSize);
   const [modalAbierto, setModalAbierto] = useState(false);
-  const foto = product.image_url ?? null;
+  const [fotoFallida, setFotoFallida] = useState<string | null>(null);
+  const foto = product.image_url && product.image_url !== fotoFallida ? product.image_url : null;
   // Agotado: el panel de inventario (/admin/inventario) lo marca.
   const disponible = product.disponible !== false;
 
@@ -52,6 +53,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
           <img
             src={foto}
             alt={product.name}
+            onError={() => setFotoFallida(foto)}
             className="h-full w-full object-cover"
             width="400"
             height="300"

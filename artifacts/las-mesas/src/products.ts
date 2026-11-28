@@ -241,7 +241,7 @@ export const PRODUCTS_LOCALES: Product[] = Object.entries(PRESENTACION).map(
  * cambio de ids en Neon no rompa las imágenes. Si no hay foto conocida,
  * se usa la imagen por defecto (el logo de Las Mesas).
  */
-export function fotoPorNombre(nombre: string): string {
+export function fotoPorNombre(nombre: string): string | null {
   const mapa: Record<string, string> = {
     'burger pizza': '/images/Burger-Pizza.jpg',
     'burguerpizza': '/images/Burger-Pizza.jpg',
@@ -252,7 +252,7 @@ export function fotoPorNombre(nombre: string): string {
     'la tradicional': '/images/La-tradicional.jpg',
     'la super': '/images/La-super.jpg',
   };
-  return mapa[nombre.trim().toLowerCase()] ?? '/images/logo.png';
+  return mapa[nombre.trim().toLowerCase()] ?? null;
 }
 
 export async function getProductos(): Promise<Product[]> {
@@ -273,6 +273,8 @@ export async function getProductos(): Promise<Product[]> {
           const categoriaNombre =
             porId?.name ?? presentacion?.categoria ?? p.categoria ?? CATEGORIA_RESERVA;
           const precio = presentacion?.precio ?? Number(p.precio);
+          const imagenRemota = typeof p.imagen === 'string' ? p.imagen.trim() : '';
+          const esFotoRemota = imagenRemota && !/(?:^|\/)logo\.png(?:[?#]|$)/i.test(imagenRemota);
           return {
             id: String(p.id),
             name: String(p.nombre),
@@ -280,7 +282,7 @@ export async function getProductos(): Promise<Product[]> {
             description: p.descripcion ?? presentacion?.description,
             price: formatearPrecio(precio),
             allergens: presentacion?.allergens,
-            image_url: p.imagen ?? presentacion?.image_url ?? fotoPorNombre(String(p.nombre)),
+            image_url: esFotoRemota ? imagenRemota : presentacion?.image_url ?? fotoPorNombre(String(p.nombre)),
             category: categoriaNombre,
             category_slug: slugCategoria(categoriaNombre),
             precio_eur: precio,
