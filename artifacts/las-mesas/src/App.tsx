@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
-import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, Star, Sun, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, ShoppingCart, Star, Sun, X } from 'lucide-react';
 import './index.css';
 import { useCart } from '@/CartContext';
 import { useTheme } from '@/ThemeContext';
@@ -895,7 +895,7 @@ function App() {
       {mostrarCarritoFlotante && !cartOpen && (
         <button type="button" className="cart-floating" onClick={() => setCartOpen(true)}
           aria-label={`${t('carrito.titulo')} (${cartCount})`} data-testid="button-cart">
-          <ShoppingBag size={22} aria-hidden="true" />
+          <ShoppingCart size={22} aria-hidden="true" />
           {cartCount > 0 && <span aria-hidden="true">{cartCount}</span>}
         </button>
       )}
