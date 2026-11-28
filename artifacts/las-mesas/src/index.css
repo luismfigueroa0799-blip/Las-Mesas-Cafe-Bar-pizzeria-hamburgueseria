@@ -451,7 +451,7 @@ html:not(.dark) .ruleta-ganador { color: #5a4712; background: rgba(215,179,60,.1
 .social-editable .eyebrow { color: #716b5e; }
 .social-editable p { margin: 0; }
 .social-editable a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.site-footer { background: #171713; color: #eee8d8; }
+.site-footer { background: #261A15; color: #eee8d8; }
 .footer-main { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 142px; }
 .footer-brand { display: flex; gap: 14px; align-items: center; font-family: var(--app-font-serif); font-size: 1.05rem; }
 .footer-brand img { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; }
@@ -1296,7 +1296,7 @@ h1, h2, h3, .hero h1, .play-section h2, .gallery-heading h2, .essence h2 {
 :root {
   --oro: #D4AF37;
   --oro-claro: #C5A059;
-  --fondo-web: #F9F7F2;
+  --fondo-web: #F7EFE3;
   --fondo-tarjeta: #FFFFFF;
   --texto-oscuro: #2C2C2C;
   --texto-gris: #666666;
@@ -1834,10 +1834,10 @@ html.dark .cart-select-entrega option {
   isolation: isolate;
   display: grid;
   align-items: center;
-  min-height: clamp(510px, 57vw, 790px);
+  min-height: clamp(470px, 49vw, 680px);
   overflow: hidden;
   color: #FFF5E6;
-  background: #1D120D;
+  background: #261A15;
 }
 .home-hero-content {
   position: relative;
@@ -1849,7 +1849,7 @@ html.dark .cart-select-entrega option {
   margin: 0 0 20px;
   color: #FFF5E6;
   font-family: var(--app-font-serif, Georgia, serif);
-  font-size: clamp(2.7rem, 6.1vw, 6.1rem);
+  font-size: clamp(2.5rem, 4.55vw, 4.65rem);
   line-height: .98;
   text-wrap: balance;
 }
@@ -1862,7 +1862,7 @@ html.dark .cart-select-entrega option {
   gap: 12px;
   padding: 10px 22px;
   border-radius: 6px;
-  background: #E4B968;
+  background: #D4AF37;
   color: #29190F;
   font-weight: 800;
   text-decoration: none;
@@ -1872,7 +1872,7 @@ html.dark .home-hero .home-hero-cta { color: #29190F !important; }
 .home-hero-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 10px; font-size: .82rem; }
 .home-hero-links a { display: inline-flex; min-height: 44px; align-items: center; color: #FFF5E6; text-decoration: underline; text-underline-offset: 4px; }
 .home-hero a:focus-visible { outline: 2px solid #FFF5E6; outline-offset: 4px; }
-.home-hero-scene { --scene-scroll: 0; position: absolute; z-index: 0; inset: 0; pointer-events: none; }
+.home-hero-scene { position: absolute; z-index: 0; inset: 0; pointer-events: none; }
 .home-hero-scene-image {
   position: absolute;
   inset: 0 0 0 auto;
@@ -1880,44 +1880,20 @@ html.dark .home-hero .home-hero-cta { color: #29190F !important; }
   height: 100%;
   object-fit: cover;
   object-position: 51% 62%;
-  transform-origin: 63% 65%;
-  transform: translateY(calc(var(--scene-scroll) * 7%)) scale(calc(1 + var(--scene-scroll) * .20));
-}
-.home-hero-scene-light {
-  position: absolute;
-  inset: 7% 0 9% 40%;
-  background: radial-gradient(ellipse at 58% 56%, #FA8A381F, transparent 62%);
-  opacity: calc(.55 + var(--scene-scroll) * .45);
-  transform: translateY(calc(var(--scene-scroll) * -10%));
 }
 .home-hero-scene::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #1D120D 8%, #1D120DF2 25%, #1D120DB8 41%, #1D120D16 64%, transparent 80%),
-    linear-gradient(0deg, #1D120DBA, transparent 29%);
+  background: linear-gradient(90deg, #261A15 8%, #261A15F5 25%, #261A15D6 43%, #261A1510 63%, transparent 80%),
+    linear-gradient(0deg, #261A15BA, transparent 29%);
   content: "";
 }
-.home-hero-scene-ingredients { position: absolute; inset: 26% 12% 29% 55%; z-index: 1; }
-.home-hero-scene-ingredients span {
-  position: absolute;
-  width: clamp(13px, 2vw, 28px);
-  aspect-ratio: 1.8;
-  border-radius: 90% 12% 90% 12%;
-  background: linear-gradient(150deg, #93AA53, #395320 53%, #233A16);
-  box-shadow: 1px 3px 7px #170D0AA0, inset 0 1px 2px #C4C77D99;
-  opacity: calc(var(--scene-scroll) * .92);
-  transform: translateY(calc(var(--scene-scroll) * -110px)) rotate(calc(var(--leaf-angle) + var(--scene-scroll) * 75deg));
-}
-.home-hero-scene-ingredients span:nth-child(1) { top: 65%; left: 19%; --leaf-angle: 20deg; }
-.home-hero-scene-ingredients span:nth-child(2) { top: 54%; left: 72%; --leaf-angle: -28deg; }
-.home-hero-scene-ingredients span:nth-child(3) { top: 82%; left: 45%; --leaf-angle: 86deg; }
 @media (max-width: 760px) {
   .home-hero { min-height: 0; align-items: end; }
   .home-hero-content { width: 100%; padding: clamp(228px, 55vw, 364px) 24px 30px; }
-  .home-hero-title { font-size: clamp(2.65rem, 9vw, 4.5rem); }
+  .home-hero-title { font-size: clamp(2.3rem, 8vw, 3.55rem); }
   .home-hero-scene-image { inset: 0 0 auto; width: 100%; height: 67%; object-position: 52% 66%; }
-  .home-hero-scene::after { background: linear-gradient(0deg, #1D120D 26%, #1D120DF0 38%, #1D120D36 65%, transparent 83%); }
-  .home-hero-scene-ingredients { inset: 10% 12% 55% 25%; }
+  .home-hero-scene::after { background: linear-gradient(0deg, #261A15 26%, #261A15F0 38%, #261A1536 65%, transparent 83%); }
 }
 .home-hero-btn { min-height: 60px; padding: 0 40px; font-size: 1rem; }
 
@@ -2396,7 +2372,7 @@ html.dark .cart-item-opciones { color: #D4AF37; }
 
 /* Navegación y búsqueda de la carta */
 :root {
-  --fondo-web: #F9F7F2;
+  --fondo-web: #F7EFE3;
   --fondo-tarjeta: #FFFFFF;
   --texto-oscuro: #2C2C2C;
   --texto-gris: #666666;
@@ -2742,7 +2718,7 @@ html.dark .social-editable a { color: #f0d37a; }
 .home-about-link:hover { color: #f0d276; }
 
 /* Presentación de la casa y visita en la propia portada. */
-.home-about { background: #f4f0e6; }
+.home-about { background: var(--fondo-web); }
 .home-about-grid { display: grid; grid-template-columns: minmax(0,.95fr) minmax(0,1fr); align-items: center; gap: clamp(34px,7vw,92px); }
 .home-about-photo { position: relative; min-height: 430px; margin: 0; overflow: hidden; border: 1px solid rgba(173,137,54,.36); border-radius: 22px; background: #27231c; box-shadow: 0 24px 55px rgba(40,31,16,.16); }
 .home-about-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 56%; }
@@ -2757,7 +2733,7 @@ html.dark .social-editable a { color: #f0d37a; }
 .home-about-tags span { padding: 8px 11px; border: 1px solid #ddd0ad; border-radius: 999px; color: #67542c; background: #fbf8f0; font-size: .72rem; font-weight: 700; }
 html.dark .home-about-tags span { border-color: rgba(212,175,55,.38) !important; color: #f0d987 !important; background: #2a2725 !important; }
 .home-about-more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #5c471c; font-size: .84rem; font-weight: 800; text-underline-offset: 4px; }
-.home-visit { --visit-ink: #2C2A26; --visit-gold: #D4AF37; --visit-rule: #E5DFD3; --visit-hover: #EFE6D7; --visit-open: #24583A; position: relative; overflow: hidden; color: var(--visit-ink); background: #f7f1e5; }
+.home-visit { --visit-ink: #2C2A26; --visit-gold: #D4AF37; --visit-rule: #E5DFD3; --visit-hover: #EFE6D7; --visit-open: #24583A; position: relative; overflow: hidden; color: var(--visit-ink); background: var(--fondo-web); }
 html.dark .home-visit {
   --visit-ink: #F9F6F0;
   --visit-rule: #333333;
@@ -2895,4 +2871,34 @@ html.dark .social-review-cta:hover { background: #f0d477; }
 }
 @media (max-width: 700px) {
   .social-review-cta { width: 100%; grid-column: 1 / -1; box-sizing: border-box; }
+}
+
+/* Warm palette for the public menu and reservations. */
+.menu-section .category-tab.active {
+  border-color: #A5422D;
+  background: #A5422D !important;
+  box-shadow: none;
+}
+html .menu-section .category-tab.active,
+html .menu-section .category-tab.active :is(span, svg) {
+  color: #FFF9F1 !important;
+}
+html.dark .menu-section .category-tab.active,
+html.dark .menu-section .category-tab.active :is(span, svg) {
+  color: #FFF9F1 !important;
+}
+html:not(.dark) .reservation {
+  background: var(--fondo-web);
+  color: #261A15;
+}
+html:not(.dark) .reservation-intro > p:not(.eyebrow),
+html:not(.dark) .reservation-form .form-disclaimer {
+  color: #645247;
+}
+html:not(.dark) .reservation-form { background: #FFFAF3; }
+html:not(.dark) .reservation-form .field-grid label { color: #3D2D24; }
+html:not(.dark) .reservation-form .field-grid :is(input, select, textarea) {
+  background: #FFFDF8;
+  color: #261A15;
+  border-color: #B6A08D;
 }
