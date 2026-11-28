@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
-import { ArrowDown, ArrowRight, ArrowUpRight, Clock3, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, Star, Sun, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, Star, Sun, X } from 'lucide-react';
 import './index.css';
 import { useCart } from '@/CartContext';
 import { useTheme } from '@/ThemeContext';
@@ -71,6 +71,30 @@ type AvisoPedido =
   | { tipo: 'cancelado' }
   | { tipo: 'error'; mensaje: string }
   | null;
+
+function SelectorIdioma({ idioma, cambiarIdioma, principal }: {
+  idioma: Idioma;
+  cambiarIdioma: (idioma: Idioma) => void;
+  principal?: boolean;
+}) {
+  const idiomas: Record<Idioma, string> = { es: 'Español', en: 'English', fr: 'Français', de: 'Deutsch' };
+  const etiquetas: Record<Idioma, string> = { es: 'Idioma', en: 'Language', fr: 'Langue', de: 'Sprache' };
+
+  return (
+    <div className="site-language">
+      <Globe size={16} aria-hidden="true" />
+      <span aria-hidden="true">{idioma.toUpperCase()}</span>
+      <ChevronDown size={13} aria-hidden="true" />
+      <select aria-label={etiquetas[idioma]} value={idioma}
+        onChange={(event) => cambiarIdioma(event.target.value as Idioma)}
+        data-testid={principal ? 'select-language' : undefined}>
+        {Object.entries(idiomas).map(([codigo, nombre]) => (
+          <option key={codigo} value={codigo} lang={codigo}>{nombre}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 function App() {
   const [horarioSemanalVisible, setHorarioSemanalVisible] = useState(false);
@@ -775,7 +799,11 @@ function App() {
       <div className="site-topbar">
       <header className={compactHeader ? 'site-header compact' : 'site-header'}>
         <a href="/" className="brand" aria-label="Pizzeria Las Mesas, inicio" onClick={() => setMobileOpen(false)}>
-          <img className="logo-3d" src="/images/logo.png" alt="Logo de Pizzeria Las Mesas" />
+          <img className="brand-seal" src="/images/logo.png" alt="" width="48" height="48" />
+          <span className="brand-wordmark">
+            <strong>Las Mesas</strong>
+            <small>Pizzería · Café Bar</small>
+          </span>
         </a>
 
         {!esInicio && <button
@@ -792,13 +820,7 @@ function App() {
 
 
         <div className="header-controles">
-          <div className="lang-toggle" role="group" aria-label="Idioma / Language / Langue">
-            {([['es','🇪🇸'],['en','🇬🇧'],['fr','🇫🇷'],['de','🇩🇪']] as Array<[Idioma,string]>).map(([cod, bandera]) => (
-              <button key={cod} type="button" className={idioma === cod ? 'lang-btn is-active' : 'lang-btn'} onClick={() => cambiarIdioma(cod)} aria-label={'Idioma: ' + cod.toUpperCase()} aria-pressed={idioma === cod} data-testid={'button-lang-' + cod}>
-                {bandera}
-              </button>
-            ))}
-          </div>
+          <SelectorIdioma idioma={idioma} cambiarIdioma={cambiarIdioma} principal />
           <button className="theme-toggle" onClick={alternarTema} aria-label={tema === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} title={tema === 'dark' ? 'Modo claro' : 'Modo oscuro'} data-testid="button-theme">
             {tema === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
           </button>
@@ -824,13 +846,7 @@ function App() {
           </ul>
           <Link className="nav-cta" href="/reservas" onClick={() => setMobileOpen(false)}>{t('nav.reserva')} <ArrowUpRight size={15} /></Link>
           <div className="nav-controles-inferiores">
-            <div className="lang-toggle" role="group" aria-label="Idioma / Language / Langue">
-              {([['es','🇪🇸'],['en','🇬🇧'],['fr','🇫🇷'],['de','🇩🇪']] as Array<[Idioma,string]>).map(([cod, bandera]) => (
-                <button key={'menu-' + cod} type="button" className={idioma === cod ? 'lang-btn is-active' : 'lang-btn'} onClick={() => cambiarIdioma(cod)} aria-label={'Idioma: ' + cod.toUpperCase()} aria-pressed={idioma === cod}>
-                  {bandera}
-                </button>
-              ))}
-            </div>
+            <SelectorIdioma idioma={idioma} cambiarIdioma={cambiarIdioma} />
             <button className="theme-toggle" onClick={alternarTema} aria-label={tema === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
               {tema === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
             </button>
