@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, Route, Switch, useLocation } from 'wouter';
+import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
 import { ArrowDown, ArrowRight, ArrowUpRight, Clock3, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, Star, Sun, X } from 'lucide-react';
 import './index.css';
 import { useCart } from '@/CartContext';
@@ -122,12 +122,19 @@ function App() {
   const [busquedaCarta, setBusquedaCarta] = useState('');
   const [avisoPedido, setAvisoPedido] = useState<AvisoPedido>(null);
   const [location, navegar] = useLocation();
-  const mesaQuery = new URLSearchParams(window.location.search).get('mesa');
+  const search = useSearch();
+  const parametrosPedido = new URLSearchParams(search);
+  const entregaUrl = parametrosPedido.get('entrega');
+  const [entregaElegida, setEntregaElegida] = useState<'recogida' | 'domicilio' | null>(null);
+  const tipoEntrega = entregaElegida ?? (entregaUrl === 'domicilio' ? 'domicilio' : 'recogida');
+  useEffect(() => { setEntregaElegida(null); }, [search]);
+  const mesaQuery = parametrosPedido.get('mesa');
   const mesaActual = mesaQuery && Number.isInteger(Number(mesaQuery)) && Number(mesaQuery) >= 1 && Number(mesaQuery) <= 9
     ? String(Number(mesaQuery))
     : '';
   const rutaActual = location.replace(/\/+$/, '').toLowerCase();
   const esInicio = rutaActual === '' || rutaActual === '/';
+  const mostrarCarritoFlotante = esInicio || rutaActual === '/carta';
   const esRutaLogin = rutaActual === '/login';
   const esRutaVinculacion = rutaActual === '/admin/vincular';
   const esRutaOpciones = rutaActual === '/admin/opciones';
@@ -412,7 +419,116 @@ function App() {
     { producto: productos.find((p) => /^la encerrona$/i.test(p.name.trim()) && p.disponible !== false), foto: '/images/La-Encerrona.jpg' },
     { producto: productos.find((p) => /^croquetas de pollo o atún$/i.test(p.name.trim()) && p.disponible !== false), foto: '/assets/croquetas-pollo.jpg' },
   ];
-  const cartaInicioUrl = mesaActual ? `/carta?mesa=${encodeURIComponent(mesaActual)}` : '/carta';
+  const agregarDesdeCarta: NonNullable<React.ComponentProps<typeof ProductCard>['onAddToCart']> = (product) => {
+    addToCart({
+      id: String(product.id || product.name),
+      name: product.name,
+      price: product.price,
+      image: product.image,
+      opciones: product.opciones ?? [],
+      nota: product.nota ?? '',
+    });
+    setCartOpen(true);
+  };
+
+  const paginaCarta = (
+    <>
+      <section className="menu-section section-pad" id="carta">
+        <div className="shell">
+          <div className="menu-heading"><div><p className="eyebrow"><span className="gold-dot" /> {t('carta.titulo')}</p><h2>{t('carta.titulo')}<span>.</span></h2><p className="section-lede">{t('carta.desc')}</p></div><a className="button button-outline" href="/assets/carta-las-mesas.pdf" download="carta-las-mesas.pdf" data-testid="link-download-menu">{t('carta.descargar')} <ArrowDown size={16} /></a></div>
+          {mesaActual ? (
+            <p className="menu-order-table">{t('home.order.table')} {mesaActual}</p>
+          ) : (
+            <fieldset className="menu-order-mode">
+              <legend>{t('carrito.tipoEntrega')}</legend>
+              <div>
+                {(['domicilio', 'recogida'] as const).map((tipo) => (
+                  <label key={tipo}>
+                    <input type="radio" name="tipo-entrega-carta" value={tipo} checked={tipoEntrega === tipo} onChange={() => setEntregaElegida(tipo)} />
+                    <span>{t(`carrito.${tipo}`)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {destacados.some(({ producto }) => producto) && (
+            <div className="menu-featured">
+              <h3>{t('home.selection.title')}</h3>
+              <div className="home-menu-selection-grid">
+                {destacados.map(({ producto, foto, ilustrativa }) => producto && (
+                  <div key={producto.id}>
+                    <ProductCard product={{ ...producto, image_url: producto.image_url || foto }} onAddToCart={agregarDesdeCarta} showSizeSelector={false} />
+                    {ilustrativa && <small>{t('home.selection.illustration')}</small>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="menu-experience">
+            <div
+              className="category-list overflow-x-auto whitespace-nowrap px-4 min-w-0"
+              role="tablist"
+              aria-label="Categorías de la carta"
+              aria-orientation="vertical"
+            >
+              {categorias.map((category, index) => <button key={category.slug} className={activeCategory.slug === category.slug ? 'category-tab active' : 'category-tab'} role="tab" tabIndex={activeCategory.slug === category.slug ? 0 : -1} id={`tab-${index}`} aria-selected={activeCategory.slug === category.slug} aria-controls="menu-panel" onClick={() => setActiveSlug(category.slug)} onKeyDown={(e) => { const next = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (index + 1) % categorias.length : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? (index - 1 + categorias.length) % categorias.length : -1; if (next >= 0) { e.preventDefault(); document.getElementById(`tab-${next}`)?.focus(); setActiveSlug(categorias[next].slug); } }} data-testid={`tab-category-${index}`}><span>{String(index + 1).padStart(2, '0')}</span>{category.name}<ArrowRight size={14} /></button>)}
+              <p className="menu-download-note">{t('carta.download')}</p>
+            </div>
+            <div className="menu-panel" role="tabpanel" id="menu-panel" aria-labelledby={`tab-${categorias.findIndex((c) => c.slug === activeCategory.slug)}`} key={activeCategory.slug}>
+              <div className="panel-title"><div><span className="eyebrow">{t('carta.enMesa')}</span><h3>{activeCategory.name}</h3></div><span className="dish-count" aria-live="polite">{productosFiltrados.length} {textoBusqueda ? t(productosFiltrados.length === 1 ? 'carta.resultado' : 'carta.resultados') : t(productosFiltrados.length === 1 ? 'carta.producto' : 'carta.productos')}</span></div>
+              <div className="carta-busqueda-wrap">
+                <label className="carta-busqueda">
+                  <Search size={18} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={busquedaCarta}
+                    onChange={(event) => setBusquedaCarta(event.target.value)}
+                    placeholder={t('carta.buscar')}
+                    aria-label={t('carta.buscarAria')}
+                    data-testid="input-buscar-carta"
+                  />
+                  {busquedaCarta && <button type="button" onClick={() => setBusquedaCarta('')} aria-label={t('carta.borrarBusqueda')}>×</button>}
+                </label>
+              </div>
+              <div className="dish-list dish-grid grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+                {productosFiltrados.slice(0, productosVisibles).map((producto) => (
+                  <ProductCard
+                    key={producto.id}
+                    product={producto}
+                    onAddToCart={agregarDesdeCarta}
+                    showSizeSelector={false}
+                  />
+                ))}
+                {productosFiltrados.length === 0 && (
+                  <div className="carta-sin-resultados">
+                    <strong>{t('carta.noEncontrado')}</strong>
+                    <span>{t('carta.pruebaBusqueda')}</span>
+                    {busquedaCarta && <button type="button" onClick={() => setBusquedaCarta('')}>{t('carta.verCategoria')}</button>}
+                  </div>
+                )}
+              </div>
+
+              {productosFiltrados.length > productosVisibles && (
+                <div className="carta-mas-wrap">
+                  <button
+                    type="button"
+                    className="button button-outline carta-mas"
+                    onClick={() => setProductosVisibles((n) => n + 12)}
+                    data-testid="button-cargar-mas"
+                  >
+                    Ver más ({productosFiltrados.length - productosVisibles} restantes) <ArrowDown size={16} />
+                  </button>
+                </div>
+              )}
+              <p className="allergen-note"><b>{t('carta.alergenos.texto')}</b> · G = gluten · H = huevo · L = lácteos · P = pescado · CR = crustáceos · MO = moluscos · S = sulfitos · MZ = mostaza.<br />Información orientativa. Si tienes alergia o intolerancia, avísanos para confirmar los ingredientes.</p>
+              {activeCategory.slug === 'bocadillos-calientes' && <p className="allergen-note">{t('carta.bocadillos')}</p>}
+              <p className="allergen-note">{t('carta.asteriscos')}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
 
   const paginaInicio = (
     <>
@@ -422,21 +538,11 @@ function App() {
           {t('home.hero.titulo1')}<br /><em>{t('home.hero.titulo2')}</em>
         </h1>
         <p className="home-hero-desc">{t('home.hero.desc2')}</p>
-        <Link className="home-hero-cta" href={cartaInicioUrl} data-testid="link-ver-carta-inicio">
-          {t('home.hero.verCarta')} <ArrowRight size={18} aria-hidden="true" />
-        </Link>
+        <a className="home-hero-cta" href="#carta" data-testid="link-ver-carta-inicio">
+          {t('home.order.now')} <ArrowRight size={18} aria-hidden="true" />
+        </a>
         <div className="home-hero-links">
           <Link href="/reservas" data-testid="link-reservar-inicio">{t('home.acceso.reserva')}</Link>
-          {mesaActual ? (
-            <Link href={`/carta?mesa=${encodeURIComponent(mesaActual)}`} data-testid="link-pedir-domicilio-inicio">
-              {t('home.hero.pedirMesa')} {mesaActual}
-            </Link>
-          ) : (
-            <>
-              <Link href="/carta?entrega=domicilio" data-testid="link-pedir-domicilio-inicio">{t('home.hero.pedirDomicilio')}</Link>
-              <Link href="/carta?entrega=recogida" data-testid="link-pedir-recogida-inicio">{t('home.hero.recoger')}</Link>
-            </>
-          )}
           <Link href="/celebraciones" data-testid="link-celebraciones-inicio">{t('home.acceso.celebraciones')}</Link>
         </div>
       </div>
@@ -444,28 +550,7 @@ function App() {
         <img className="home-hero-scene-image" src="/assets/hero-pizza-oven-optimized.jpg" alt="" fetchPriority="high" />
       </div>
     </section>
-    {destacados.some(({ producto }) => producto) && (
-      <section className="home-menu-selection section-pad" aria-labelledby="home-menu-selection-title">
-        <div className="shell">
-          <h2 id="home-menu-selection-title">{t('home.selection.title')}</h2>
-          <div className="home-menu-selection-grid">
-            {destacados.map(({ producto, foto, ilustrativa }) => producto && (
-              <article className="home-menu-selection-item" key={producto.id}>
-                <img src={producto.image_url || foto} alt="" width="480" height="360" loading="lazy" decoding="async" />
-                <div className="home-menu-selection-info">
-                  <h3>{producto.name}</h3>
-                  <strong>{producto.price}</strong>
-                </div>
-                {ilustrativa && <p>{t('home.selection.illustration')}</p>}
-              </article>
-            ))}
-          </div>
-          <Link className="home-menu-selection-link" href={cartaInicioUrl}>
-            {t('home.selection.full')} <ArrowRight size={17} aria-hidden="true" />
-          </Link>
-        </div>
-      </section>
-    )}
+    {paginaCarta}
     <section className="home-about section-pad" id="conocenos" aria-labelledby="home-about-title">
       <div className="shell home-about-grid">
         <figure className="home-about-photo">
@@ -544,87 +629,6 @@ function App() {
         </div>
       </div>
     </section>}
-    </>
-  );
-
-  const paginaCarta = (
-    <>
-      <section className="menu-section section-pad" id="carta">
-        <div className="shell">
-          <div className="menu-heading"><div><p className="eyebrow"><span className="gold-dot" /> {t('carta.titulo')}</p><h2>{t('carta.titulo')}<span>.</span></h2><p className="section-lede">{t('carta.desc')}</p></div><a className="button button-outline" href="/assets/carta-las-mesas.pdf" download="carta-las-mesas.pdf" data-testid="link-download-menu">{t('carta.descargar')} <ArrowDown size={16} /></a></div>
-          <div className="menu-experience">
-            <div
-              className="category-list overflow-x-auto whitespace-nowrap px-4 min-w-0"
-              role="tablist"
-              aria-label="Categorías de la carta"
-              aria-orientation="vertical"
-            >
-              {categorias.map((category, index) => <button key={category.slug} className={activeCategory.slug === category.slug ? 'category-tab active' : 'category-tab'} role="tab" tabIndex={activeCategory.slug === category.slug ? 0 : -1} id={`tab-${index}`} aria-selected={activeCategory.slug === category.slug} aria-controls="menu-panel" onClick={() => setActiveSlug(category.slug)} onKeyDown={(e) => { const next = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (index + 1) % categorias.length : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? (index - 1 + categorias.length) % categorias.length : -1; if (next >= 0) { e.preventDefault(); document.getElementById(`tab-${next}`)?.focus(); setActiveSlug(categorias[next].slug); } }} data-testid={`tab-category-${index}`}><span>{String(index + 1).padStart(2, '0')}</span>{category.name}<ArrowRight size={14} /></button>)}
-              <p className="menu-download-note">{t('carta.download')}</p>
-            </div>
-            <div className="menu-panel" role="tabpanel" id="menu-panel" aria-labelledby={`tab-${categorias.findIndex((c) => c.slug === activeCategory.slug)}`} key={activeCategory.slug}>
-              <div className="panel-title"><div><span className="eyebrow">{t('carta.enMesa')}</span><h3>{activeCategory.name}</h3></div><span className="dish-count" aria-live="polite">{productosFiltrados.length} {textoBusqueda ? t(productosFiltrados.length === 1 ? 'carta.resultado' : 'carta.resultados') : t(productosFiltrados.length === 1 ? 'carta.producto' : 'carta.productos')}</span></div>
-              <div className="carta-busqueda-wrap">
-                <label className="carta-busqueda">
-                  <Search size={18} aria-hidden="true" />
-                  <input
-                    type="search"
-                    value={busquedaCarta}
-                    onChange={(event) => setBusquedaCarta(event.target.value)}
-                    placeholder={t('carta.buscar')}
-                    aria-label={t('carta.buscarAria')}
-                    data-testid="input-buscar-carta"
-                  />
-                  {busquedaCarta && <button type="button" onClick={() => setBusquedaCarta('')} aria-label={t('carta.borrarBusqueda')}>×</button>}
-                </label>
-              </div>
-              <div className="dish-list dish-grid grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-                {productosFiltrados.slice(0, productosVisibles).map((producto) => (
-                  <ProductCard
-                    key={producto.id}
-                    product={producto}
-                    onAddToCart={(product) => {
-                      addToCart({
-                        id: String(product.id || product.name),
-                        name: product.name,
-                        price: product.price,
-                        image: product.image,
-                        opciones: product.opciones ?? [],
-                        nota: product.nota ?? '',
-                      });
-                      setCartOpen(true);
-                    }}
-                    showSizeSelector={false}
-                  />
-                ))}
-                {productosFiltrados.length === 0 && (
-                  <div className="carta-sin-resultados">
-                    <strong>{t('carta.noEncontrado')}</strong>
-                    <span>{t('carta.pruebaBusqueda')}</span>
-                    {busquedaCarta && <button type="button" onClick={() => setBusquedaCarta('')}>{t('carta.verCategoria')}</button>}
-                  </div>
-                )}
-              </div>
-
-              {productosFiltrados.length > productosVisibles && (
-                <div className="carta-mas-wrap">
-                  <button
-                    type="button"
-                    className="button button-outline carta-mas"
-                    onClick={() => setProductosVisibles((n) => n + 12)}
-                    data-testid="button-cargar-mas"
-                  >
-                    Ver más ({productosFiltrados.length - productosVisibles} restantes) <ArrowDown size={16} />
-                  </button>
-                </div>
-              )}
-              <p className="allergen-note"><b>{t('carta.alergenos.texto')}</b> · G = gluten · H = huevo · L = lácteos · P = pescado · CR = crustáceos · MO = moluscos · S = sulfitos · MZ = mostaza.<br />Información orientativa. Si tienes alergia o intolerancia, avísanos para confirmar los ingredientes.</p>
-              {activeCategory.slug === 'bocadillos-calientes' && <p className="allergen-note">{t('carta.bocadillos')}</p>}
-              <p className="allergen-note">{t('carta.asteriscos')}</p>
-            </div>
-          </div>
-        </div>
-      </section>
     </>
   );
 
@@ -819,10 +823,10 @@ function App() {
           <button className="theme-toggle" onClick={alternarTema} aria-label={tema === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'} title={tema === 'dark' ? 'Modo claro' : 'Modo oscuro'} data-testid="button-theme">
             {tema === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
           </button>
-          <button className="cart-toggle" onClick={() => setCartOpen(true)} aria-label={`Abrir carrito${cartCount ? `, ${cartCount} artículos` : ''}`} data-testid="button-cart">
+          {!mostrarCarritoFlotante && <button className="cart-toggle" onClick={() => setCartOpen(true)} aria-label={`Abrir carrito${cartCount ? `, ${cartCount} artículos` : ''}`} data-testid="button-cart">
             <ShoppingBag size={20} />
             {cartCount > 0 && <span className="cart-badge">{cartCount}</span>}
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -880,7 +884,15 @@ function App() {
         <div className="shell footer-bottom"><span>© Pizzeria Las Mesas</span><span>Pintor Antonio Padrón, 59 · Las Mesas Bajas · Las Palmas de Gran Canaria</span></div>
         <div className="shell"><p style={{ fontSize: '.7rem', opacity: .75, lineHeight: 1.6, margin: '10px 0 0' }}>Condiciones de envío: Los precios de la carta son para consumo en local o recogida. Los pedidos a domicilio tienen un recargo del 25% sobre el precio de los productos y un coste de envío de 1,50 €/km (máximo 8 km).</p></div>
       </footer>
-      <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} />
+      {mostrarCarritoFlotante && !cartOpen && (
+        <button type="button" className="cart-floating" onClick={() => setCartOpen(true)}
+          aria-label={`${t('carrito.titulo')} (${cartCount})`} data-testid="button-cart">
+          <ShoppingBag size={22} aria-hidden="true" />
+          {cartCount > 0 && <span aria-hidden="true">{cartCount}</span>}
+        </button>
+      )}
+      <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
+        tipoEntrega={tipoEntrega} onTipoEntregaChange={setEntregaElegida} />
       <RuletaPremio onAbrirCarrito={() => setCartOpen(true)} />
       <AvisoCookies />
     </>

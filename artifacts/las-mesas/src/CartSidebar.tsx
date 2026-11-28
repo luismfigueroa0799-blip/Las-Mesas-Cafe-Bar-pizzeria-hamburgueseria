@@ -39,7 +39,6 @@ interface DatosCliente {
   nombre: string;
   telefono: string;
   email: string;
-  tipoEntrega: TipoEntrega;
   mesa: string;
   calle: string;
   numero: string;
@@ -55,7 +54,6 @@ const vacio: DatosCliente = {
   nombre: '',
   telefono: '',
   email: '',
-  tipoEntrega: 'recogida',
   mesa: '',
   calle: '',
   numero: '',
@@ -64,7 +62,14 @@ const vacio: DatosCliente = {
   ciudad: '',
 };
 
-const CartSidebar: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+interface CartSidebarProps {
+  open: boolean;
+  onClose: () => void;
+  mesaUrl: string;
+  tipoEntrega: Exclude<TipoEntrega, 'mesa'>;
+  onTipoEntregaChange: (tipo: Exclude<TipoEntrega, 'mesa'>) => void;
+}
+const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoEntrega, onTipoEntregaChange }) => {
   const { cart, removeFromCart, clearCart, total } = useCart();
   const { t } = useI18n();
   const [datos, setDatos] = useState<DatosCliente>(vacio);
@@ -77,30 +82,8 @@ const CartSidebar: React.FC<{ open: boolean; onClose: () => void }> = ({ open, o
   const [pidiendoUbicacion, setPidiendoUbicacion] = useState(false);
   const [ubicacionError, setUbicacionError] = useState('');
 
-  // ?mesa=N indica que el pedido es para esa mesa del local (QR de mesa).
-  // Solo se admite entre 1 y 9 (las 9 mesas del local).
-  const mesaUrl = useMemo(() => {
-    const valor = new URLSearchParams(window.location.search).get('mesa');
-    const numero = Number(valor ?? '');
-    if (valor !== null && Number.isInteger(numero) && numero >= 1 && numero <= 9) {
-      return String(numero);
-    }
-    return '';
-  }, []);
   const mesa = mesaUrl || datos.mesa || '';
-  const tipoEntregaActiva: TipoEntrega = mesaUrl ? 'mesa' : datos.tipoEntrega;
-  const tipoInicioAplicado = useRef<TipoEntrega | ''>('');
-
-  // Los accesos directos del inicio conservan en el carrito el método elegido.
-  // La mesa del QR tiene prioridad y no se modifica aquí.
-  useEffect(() => {
-    if (!open || mesaUrl) return;
-    const tipo = new URLSearchParams(window.location.search).get('entrega');
-    if ((tipo === 'domicilio' || tipo === 'recogida') && tipoInicioAplicado.current !== tipo) {
-      setDatos((actual) => ({ ...actual, tipoEntrega: tipo }));
-      tipoInicioAplicado.current = tipo;
-    }
-  }, [open, mesaUrl]);
+  const tipoEntregaActiva: TipoEntrega = mesaUrl ? 'mesa' : tipoEntrega;
 
   const errores = useMemo(() => {
     const lista: string[] = [];
@@ -299,7 +282,7 @@ const CartSidebar: React.FC<{ open: boolean; onClose: () => void }> = ({ open, o
     );
 
     const direccionCompleta =
-      datos.tipoEntrega === 'domicilio'
+      tipoEntregaActiva === 'domicilio'
         ? [
             datos.calle.trim(),
             datos.numero.trim(),
@@ -547,10 +530,8 @@ const CartSidebar: React.FC<{ open: boolean; onClose: () => void }> = ({ open, o
                     <span>{t('carrito.tipoEntrega')} *</span>
                     <select
                       className="cart-select-entrega"
-                      value={datos.tipoEntrega}
-                      onChange={(e) => {
-                        actualizar('tipoEntrega', e.target.value);
-                      }}
+                      value={tipoEntrega}
+                      onChange={(e) => onTipoEntregaChange(e.target.value === 'domicilio' ? 'domicilio' : 'recogida')}
                       data-testid="select-tipo-entrega"
                     >
                       <option value="domicilio">{t('carrito.domicilio')}</option>
