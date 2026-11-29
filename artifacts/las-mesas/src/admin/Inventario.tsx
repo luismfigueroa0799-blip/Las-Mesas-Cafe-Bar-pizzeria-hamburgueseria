@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, ClipboardList, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
+import { CalendarClock, ClipboardList, LayoutDashboard, Package, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
 import { Link } from 'wouter';
 import { CATEGORIES, CATEGORIA_RESERVA, PRODUCTS_LOCALES, notificarMenuActualizado } from '@/products';
 import Login, { borrarToken, leerToken } from '@/admin/Login';
@@ -62,7 +62,10 @@ const Inventario: React.FC = () => {
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState<number | null>(null);
   const [filtro, setFiltro] = useState<'todos' | 'agotados' | 'disponibles'>('todos');
-  const [seccion, setSeccion] = useState<'disponibilidad' | 'carta' | 'horario'>('disponibilidad');
+  const [seccion, setSeccion] = useState<'inicio' | 'disponibilidad' | 'carta' | 'horario'>('inicio');
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const [menuCompacto, setMenuCompacto] = useState(false);
+  function irA(seccion: 'inicio' | 'disponibilidad' | 'carta' | 'horario') { setSeleccionados([]); setSeccion(seccion); setMenuAbierto(false); }
   const [editor, setEditor] = useState<ProductoEditor | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [busquedaDisponibilidad, setBusquedaDisponibilidad] = useState('');
@@ -372,19 +375,26 @@ const Inventario: React.FC = () => {
   }
 
   return (
-    <div className="admin">
+    <div className={`admin lm-admin-workspace ${menuCompacto ? 'lm-admin-compact' : ''}`}>
       <header className="admin-head">
+        <button type="button" className="lm-admin-menu-toggle" aria-label={menuAbierto ? 'Cerrar navegación' : 'Abrir navegación'} aria-expanded={menuAbierto} onClick={() => setMenuAbierto(!menuAbierto)}>{menuAbierto ? <X size={22} /> : <Menu size={22} />}</button>
         <div className="admin-logo">
           <img className="logo-3d" src="/images/logo.png" alt="Las Mesas Café & Bar" />
           <span className="admin-eyebrow">
             <UtensilsCrossed size={16} /> Las Mesas
           </span>
-          <h1>Inventario</h1>
+          <h1>{seccion === 'inicio' ? 'Centro de operaciones' : seccion === 'carta' ? 'Editar carta' : seccion === 'horario' ? 'Horario' : 'Inventario'}</h1>
           <p className="admin-sub">
             {productos.length} productos · {agotados} agotados
           </p>
         </div>
-        <div className="admin-acciones">
+        <div className={`admin-acciones lm-admin-nav ${menuAbierto ? 'lm-admin-nav-open' : ''}`}>
+          <button type="button" className="lm-admin-collapse" onClick={() => setMenuCompacto(!menuCompacto)} aria-label={menuCompacto ? 'Ampliar menú' : 'Plegar menú'} aria-expanded={!menuCompacto}><Menu size={18} /></button>
+          <span className="lm-admin-nav-label">GESTIÓN DEL LOCAL</span>
+          <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'inicio' ? 'page' : undefined} onClick={() => irA('inicio')}><LayoutDashboard size={18} /> Inicio</button>
+          <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'disponibilidad' ? 'page' : undefined} onClick={() => irA('disponibilidad')}><Package size={18} /> Inventario</button>
+          <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'carta' ? 'page' : undefined} onClick={() => irA('carta')}><Pencil size={18} /> Editar carta</button>
+          <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'horario' ? 'page' : undefined} onClick={() => irA('horario')}><CalendarClock size={18} /> Horario</button>
           <button type="button" className="admin-boton admin-boton-claro" onClick={() => setDispositivosAbierto(true)}>
             <ShieldCheck size={16} /> Dispositivos
           </button>
@@ -436,11 +446,17 @@ const Inventario: React.FC = () => {
         </div>
       </header>
 
+      <div className="lm-admin-content">
+      <div className="lm-admin-stats" aria-label="Resumen de inventario">
+        <div><span>Productos</span><strong>{cargando ? '…' : productos.length}</strong></div>
+        <div><span>Disponibles</span><strong className="lm-stock-ok">{cargando ? '…' : productos.length - agotados}</strong></div>
+        <div><span>Agotados</span><strong className="lm-stock-out">{cargando ? '…' : agotados}</strong></div>
+      </div>
       {error && <p className="admin-error">{error}</p>}
       {aviso && <p className="admin-ok">{aviso}</p>}
       <DispositivosAutorizados abierto={dispositivosAbierto} cerrar={() => setDispositivosAbierto(false)} />
 
-      <div className="admin-pestanas">
+      {seccion !== 'inicio' && <div className="admin-pestanas">
         <button
           type="button"
           className={
@@ -464,7 +480,20 @@ const Inventario: React.FC = () => {
         >
           <CalendarClock size={15} /> Horario
         </button>
-      </div>
+      </div>}
+      {seccion === 'inicio' && <section className="lm-admin-dashboard">
+        <h2>Accesos rápidos</h2>
+        <div className="lm-admin-quick">
+          <button onClick={() => irA('disponibilidad')}><Package size={24}/>Inventario</button>
+          <button onClick={() => irA('carta')}><Pencil size={24}/>Editar carta</button>
+          <Link href="/admin/cocina"><ClipboardList size={24}/>Cocina</Link>
+          <Link href="/admin/barra"><FileText size={24}/>Barra</Link>
+          <Link href="/admin/reservas"><CalendarClock size={24}/>Reservas</Link>
+          <Link href="/admin/celebraciones"><PartyPopper size={24}/>Celebraciones</Link>
+          <button onClick={() => irA('horario')}><CalendarClock size={24}/>Horario</button>
+          <Link href="/admin/opciones"><Settings size={24}/>Opciones</Link>
+        </div>
+      </section>}
 
       {seccion === 'disponibilidad' && (
         <>
@@ -611,6 +640,14 @@ const Inventario: React.FC = () => {
           onCerrar={() => setEditor(null)}
         />
       )}
+      </div>
+      <nav className="lm-admin-bottom" aria-label="Navegación rápida">
+        <button aria-current={seccion === 'inicio' ? 'page' : undefined} onClick={() => irA('inicio')}><LayoutDashboard size={20}/>Inicio</button>
+        <button aria-current={seccion === 'carta' ? 'page' : undefined} onClick={() => irA('carta')}><Pencil size={20}/>Carta</button>
+        <button aria-current={seccion === 'disponibilidad' ? 'page' : undefined} onClick={() => irA('disponibilidad')}><Package size={20}/>Stock</button>
+        <Link href="/admin/cocina"><ClipboardList size={20}/>Cocina</Link>
+        <button aria-expanded={menuAbierto} onClick={() => setMenuAbierto(!menuAbierto)}><Menu size={20}/>Más</button>
+      </nav>
     </div>
   );
 };
