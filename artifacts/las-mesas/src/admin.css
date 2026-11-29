@@ -333,15 +333,18 @@ html:not(.dark) .admin-horario-tramo input, html:not(.dark) .admin-horario-nuevo
 html:not(.dark) .admin-horario-icono { color: #514735; border-color: #d8c797; }
 html:not(.dark) .admin-horario-resumen { color: #756025; }
 html:not(.dark) .admin-horario-nuevo-festivo, html:not(.dark) .admin-horario-festivo { background: #faf8f2; border-color: #e4dcc9; }
-@media (max-width: 760px) {
+@container lm-admin-schedule (max-width: 760px) {
   .admin-horario-cabecera { align-items: stretch; flex-direction: column; }
   .admin-horario-guardar { width: 100%; }
   .admin-horario-dia { grid-template-columns: 1fr auto; gap: 4px 10px; }
-  .admin-horario-tramos { grid-column: 1 / -1; }
+  .admin-horario-tramos { grid-column: 1 / -1; min-width: 0; }
+  .admin-horario-tramo { flex-wrap: wrap; }
+  .admin-horario-tramo label { min-width: 0; }
+  .admin-horario-tramos-festivo { margin-left: 0; }
   .admin-horario-resumen { grid-column: 1 / -1; }
-  .admin-horario-nuevo-festivo { grid-template-columns: 1fr; align-items: stretch; }
+  .admin-horario-nuevo-festivo { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
   .admin-horario-nuevo-festivo .admin-boton { width: 100%; }
-  .admin-horario-festivo-head { grid-template-columns: 1fr 40px; }
+  .admin-horario-festivo-head { grid-template-columns: minmax(0, 1fr) 40px; }
   .admin-horario-festivo-head label:nth-child(2) { grid-column: 1; grid-row: 2; }
   .admin-horario-festivo-head .admin-horario-icono { grid-column: 2; grid-row: 1; }
 }

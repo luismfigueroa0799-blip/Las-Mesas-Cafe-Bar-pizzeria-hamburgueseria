@@ -628,7 +628,7 @@ const Inventario: React.FC = () => {
         </>
       )}
 
-      {seccion === 'horario' && <HorarioAdmin token={token} />}
+      {seccion === 'horario' && <div className="lm-admin-schedule"><HorarioAdmin token={token} /></div>}
 
       {editor && (
         <ProductoEditorForm
