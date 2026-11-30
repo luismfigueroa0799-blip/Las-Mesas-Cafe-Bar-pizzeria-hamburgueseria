@@ -577,7 +577,7 @@ function App() {
           <p>{t('local.esencia.p1')}</p>
           <p>{t('local.esencia.p2')}</p>
           <div className="home-about-tags"><span>{t('home.galeria.compartir')}</span><span>{t('home.galeria.billar')}</span><span>Las Mesas · Gran Canaria</span></div>
-          <Link className="home-about-more" href="/local">{t('home.acceso.conocenos')} <ArrowRight size={16} aria-hidden="true" /></Link>
+          <Link className="home-about-more" href="/local">{t('home.acceso.conocenos')}</Link>
         </div>
       </div>
     </section>
