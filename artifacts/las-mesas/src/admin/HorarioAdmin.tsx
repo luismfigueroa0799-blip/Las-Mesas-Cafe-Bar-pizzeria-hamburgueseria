@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, Plus, Save, Trash2 } from 'lucide-react';
-import { CLAVES_DIAS, HORARIO_PREDETERMINADO, normalizarHorario, textoTramos, type ConfiguracionHorario, type HorarioFestivo, type TramoHorario } from '@/horarios';
+import { CLAVES_DIAS, EVENTO_HORARIO_ACTUALIZADO, HORARIO_PREDETERMINADO, normalizarHorario, textoTramos, type ConfiguracionHorario, type HorarioFestivo, type TramoHorario } from '@/horarios';
 
 const tramoNuevo = (): TramoHorario => ({ inicio: '18:00', fin: '23:00' });
 const clonar = (horario: ConfiguracionHorario) => JSON.parse(JSON.stringify(horario)) as ConfiguracionHorario;
@@ -41,7 +41,14 @@ export default function HorarioAdmin({ token }: { token: string }) {
     try {
       const r = await fetch('/api/admin-opciones', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ accion: 'guardar_horario', horario }) });
       const datos = await r.json().catch(() => ({})); if (!r.ok) throw new Error(datos?.error || 'No se pudo guardar el horario.');
-      setHorario(normalizarHorario(datos.horario)); setAviso('Horario guardado. La web consulta los cambios al abrirse y cada minuto mientras está visible.');
+      setHorario(normalizarHorario(datos.horario));
+      window.dispatchEvent(new Event(EVENTO_HORARIO_ACTUALIZADO));
+      try {
+        localStorage.setItem(EVENTO_HORARIO_ACTUALIZADO, String(Date.now()));
+      } catch {
+        // La web volverá a consultar el horario aunque el navegador bloquee el almacenamiento.
+      }
+      setAviso('Horario guardado.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el horario.'); }
     finally { setGuardando(false); }
   }
