@@ -41,7 +41,7 @@ export default function HorarioAdmin({ token }: { token: string }) {
     try {
       const r = await fetch('/api/admin-opciones', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ accion: 'guardar_horario', horario }) });
       const datos = await r.json().catch(() => ({})); if (!r.ok) throw new Error(datos?.error || 'No se pudo guardar el horario.');
-      setHorario(normalizarHorario(datos.horario)); setAviso('Horario guardado. La web ya muestra los nuevos horarios.');
+      setHorario(normalizarHorario(datos.horario)); setAviso('Horario guardado. La web consulta los cambios al abrirse y cada minuto mientras está visible.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el horario.'); }
     finally { setGuardando(false); }
   }
