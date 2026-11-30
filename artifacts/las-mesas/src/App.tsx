@@ -473,6 +473,7 @@ function App() {
                   </label>
                 ))}
               </div>
+              {tipoEntrega === 'domicilio' && <p className="section-lede mt-2 max-w-xl text-sm">{t('carrito.avisoDomicilio')}</p>}
             </fieldset>
           )}
           <div className="menu-experience">

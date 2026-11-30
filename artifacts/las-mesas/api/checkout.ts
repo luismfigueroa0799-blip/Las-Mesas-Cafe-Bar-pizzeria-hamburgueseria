@@ -465,6 +465,7 @@ async function crearSesionStripePropia(
   urlExito: string,
   urlCancelacion: string,
   extras: Array<{ nombre: string; importe: number }> = [],
+  totalEsperadoCentimos?: number,
 ): Promise<{ id: string; url: string } | null> {
   const secretKey = entorno().STRIPE_SECRET_KEY;
   if (!secretKey) {
@@ -525,6 +526,11 @@ async function crearSesionStripePropia(
       return null;
     }
     const datos: any = JSON.parse(texto);
+    if (totalEsperadoCentimos !== undefined &&
+        (datos.amount_total !== totalEsperadoCentimos || datos.currency !== 'eur')) {
+      ultimoErrorStripe = 'Stripe devolvió un importe distinto del total confirmado.';
+      return null;
+    }
     const url = String(datos?.url ?? '');
     if (!url) {
       ultimoErrorStripe = 'Stripe no devolvio la url de la sesion';
@@ -1127,6 +1133,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const PRECIO_POR_KM = 1.5;
   const MAX_KM = 8;
   const distanciaKm = Math.max(0, Number(body.distanciaKm ?? 0) || 0);
+  if (tipoEntrega === 'domicilio' && !distanciaKm) {
+    responder(res, { error: 'Calcula el reparto antes de pagar.' }, 400);
+    return;
+  }
   if (tipoEntrega === 'domicilio' && distanciaKm > MAX_KM) {
     responder(res, { error: 'No repartimos a más de 8 km. Elige la recogida en local.' }, 400);
     return;
@@ -1428,10 +1438,16 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   // Total con los precios de la carta (es el que cobra n8n).
   const subtotalEuros =
     Math.round(lineas.reduce((suma, l) => suma + l.subtotal, 0) * 100) / 100;
-  // Recargo legal del 25% sobre productos, solo a domicilio. Lo fija el servidor.
+  // Recargo del 25% sobre productos, solo a domicilio. Lo fija el servidor.
   const recargoEuros =
     tipoEntrega === 'domicilio' ? Math.round(subtotalEuros * 0.25 * 100) / 100 : 0;
   const totalEuros = Math.round((subtotalEuros + recargoEuros + costoEnvio) * 100) / 100;
+  const totalCentimos = Math.round(totalEuros * 100);
+  const esDomicilio = tipoEntrega === 'domicilio';
+  if (esDomicilio && (body.total === undefined || aCentavos(body.total) !== totalCentimos)) {
+    responder(res, { error: 'El importe ha cambiado. Actualiza el carrito y revisa el total antes de pagar.' }, 409);
+    return;
+  }
   if (premios.length && !lineas.some((linea) => !linea.premio_ruleta && linea.subtotal > 0)) {
     responder(res, { error: 'Añade al carrito al menos un producto de pago para usar el premio.' }, 400);
     return;
@@ -1695,16 +1711,15 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     }
 
     // Sesion propia de Stripe con las urls de retorno correctas (el flujo de
-    // n8n deja las suyas fijas en example.com). Solo se usa si el total
-    // coincide con el de n8n; si no, se sigue con la sesion de n8n.
-    // Si n8n no ha creado nada (plan B), la sesion propia es la unica.
+    // n8n deja las suyas fijas en example.com). Para domicilio se exige
+    // verificar el importe de la sesión propia antes de mostrar su URL.
     const cuadra = Math.abs(totalN8n - totalEuros) < 0.01 || !urlN8n;
-    let urlSesion = urlN8n;
+    let urlSesion = esDomicilio ? '' : urlN8n;
     let sessionId = idSesionDeUrl(urlN8n);
     let metadataActualizada = false;
     let sesionPropia = false;
 
-    if (cuadra) {
+    if (esDomicilio || cuadra) {
       const propia = await crearSesionStripePropia(
         lineas,
         metadataPlana,
@@ -1714,6 +1729,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           ...(costoEnvio > 0 ? [{ nombre: 'Gastos de envío', importe: costoEnvio }] : []),
           ...(recargoEuros > 0 ? [{ nombre: 'Recargo por servicio a domicilio (25%)', importe: recargoEuros }] : []),
         ],
+        esDomicilio ? totalCentimos : undefined,
       );
       if (propia) {
         urlSesion = propia.url;

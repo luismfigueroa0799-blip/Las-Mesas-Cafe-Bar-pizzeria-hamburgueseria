@@ -214,12 +214,17 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
   const recargo =
     tipoEntregaActiva === 'domicilio' ? Math.round(subtotal * RECARGO_DOMICILIO * 100) / 100 : 0;
 
+  const totalPedido = subtotal + recargo + costoEnvio;
+  const totalPendiente = tipoEntregaActiva === 'domicilio' &&
+    (!distanciaValida || demasiadoLejos || pidiendoUbicacion);
+  const totalVisible = totalPendiente ? t('carrito.totalPendiente') : formatearPrecio(totalPedido);
+
   const listo =
     cart.length > 0 &&
     errores.length === 0 &&
     !demasiadoLejos &&
     !pidiendoUbicacion &&
-    (tipoEntregaActiva !== 'domicilio' || distanciaValida);
+    !totalPendiente;
 
   if (!open) return null;
 
@@ -275,11 +280,6 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     }
     const notaCocina = cart.map((i) => i.nota).filter(Boolean).join(' | ').slice(0, 500);
 
-    const total = articulos.reduce(
-      (suma, item) => suma + (item.isPrize ? 0 : precioANumero(item.price)) * item.quantity,
-      0,
-    );
-
     const direccionCompleta =
       tipoEntregaActiva === 'domicilio'
         ? [
@@ -309,7 +309,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
         customerName: datos.nombre.trim(),
         telefono: normalizarTelefono(datos.telefono.trim()),
         tipoEntrega: esMesaPorQR ? 'mesa' : tipoEntregaActiva,
-        total: (subtotal + recargo + costoEnvio).toFixed(2),
+        total: totalPedido.toFixed(2),
         subtotal: subtotal.toFixed(2),
         recargo: recargo.toFixed(2),
         costoEnvio: costoEnvio.toFixed(2),
@@ -456,21 +456,18 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
               {tipoEntregaActiva === 'domicilio' && (
                 <>
                   <div className="cart-total" style={{ fontWeight: 'normal', fontSize: '0.9em' }}>
-                    <span>{t('carrito.recargo')}</span>
+                    <span>{t('carrito.recargo').replace('{subtotal}', formatearPrecio(subtotal))}</span>
                     <strong>{formatearPrecio(recargo)}</strong>
                   </div>
-                  <p style={{ margin: '0 0 6px', fontSize: '.68rem', color: '#6b6152', lineHeight: 1.5 }}>
-                    Los precios de la carta son para consumo en local o recogida. Los pedidos a domicilio incluyen un recargo del 25% sobre el precio de los productos para cubrir los gastos de gestión. Los gastos de envío se calculan por kilómetro (1,50 €/km).
-                  </p>
                   <div className="cart-total" style={{ fontWeight: 'normal', fontSize: '0.9em' }}>
-                    <span>Gastos de envío{distanciaValida ? ' (' + distanciaNum + ' km × ' + formatearPrecio(PRECIO_POR_KM) + ')' : ''}</span>
-                    <strong>{costoEnvio > 0 ? formatearPrecio(costoEnvio) : '—'}</strong>
+                    <span>{t('carrito.reparto')}{distanciaValida && !demasiadoLejos ? ' (' + distanciaNum + ' km × ' + formatearPrecio(PRECIO_POR_KM) + ')' : ''}</span>
+                    <strong>{distanciaValida && !demasiadoLejos ? formatearPrecio(costoEnvio) : t('carrito.repartoPendiente')}</strong>
                   </div>
                 </>
               )}
               <div className="cart-total">
                 <span>{t('carrito.total')}</span>
-                <strong>{formatearPrecio(subtotal + recargo + costoEnvio)}</strong>
+                <strong>{totalVisible}</strong>
               </div>
 
               {!mesaUrl && (
@@ -652,6 +649,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
             <div className="cart-drawer-foot">
               <button type="button" className="cart-checkout w-full" onClick={irAlPago} disabled={cargando || !listo}>
                 {cargando ? 'Procesando…' : t('carrito.pagar')}
+                {listo && !cargando && <> · {totalVisible}</>}
               </button>
               <button type="button" className="cart-clear w-full" onClick={clearCart}>{t('carrito.vaciar')}</button>
             </div>
