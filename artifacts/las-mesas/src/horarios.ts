@@ -1,3 +1,5 @@
+export const EVENTO_HORARIO_ACTUALIZADO = 'lm:horario-actualizado';
+
 export interface TramoHorario { inicio: string; fin: string }
 export interface HorarioFestivo { fecha: string; nombre: string; cerrado: boolean; tramos: TramoHorario[] }
 export interface ConfiguracionHorario { semanal: TramoHorario[][]; festivos: HorarioFestivo[] }
