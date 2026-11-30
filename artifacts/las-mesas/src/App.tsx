@@ -8,7 +8,7 @@ import { useI18n, type Idioma } from '@/I18nContext';
 import CartSidebar from '@/CartSidebar';
 import RuletaPremio from '@/RuletaPremio';
 import ProductCard from '@/ProductCard';
-import { CLAVES_DIAS, HORARIO_PREDETERMINADO, fechaCanarias, horarioDeHoy, normalizarHorario, obtenerEstadoHorario, textoTramos, type ConfiguracionHorario } from '@/horarios';
+import { CLAVES_DIAS, EVENTO_HORARIO_ACTUALIZADO, HORARIO_PREDETERMINADO, fechaCanarias, horarioDeHoy, normalizarHorario, obtenerEstadoHorario, textoTramos, type ConfiguracionHorario } from '@/horarios';
 import Inventario from '@/admin/Inventario';
 import CelebracionesAdmin from '@/admin/CelebracionesAdmin';
 import ReservasAdmin from '@/admin/ReservasAdmin';
@@ -124,16 +124,30 @@ function App() {
       } catch {
         // Conserva el último horario disponible y vuelve a consultar después.
       } finally {
-        consulta = undefined;
+        if (consulta === solicitud) consulta = undefined;
       }
     }
 
+    function horarioGuardado() {
+      consulta?.abort();
+      consulta = undefined;
+      void actualizarHorario();
+    }
+
+    function sincronizarEntrePestanas(evento: StorageEvent) {
+      if (evento.key === EVENTO_HORARIO_ACTUALIZADO) horarioGuardado();
+    }
+
     void actualizarHorario();
-    const timer = window.setInterval(actualizarHorario, 60_000);
+    const timer = window.setInterval(actualizarHorario, 10_000);
+    window.addEventListener(EVENTO_HORARIO_ACTUALIZADO, horarioGuardado);
+    window.addEventListener('storage', sincronizarEntrePestanas);
     document.addEventListener('visibilitychange', actualizarHorario);
     return () => {
       consulta?.abort();
       window.clearInterval(timer);
+      window.removeEventListener(EVENTO_HORARIO_ACTUALIZADO, horarioGuardado);
+      window.removeEventListener('storage', sincronizarEntrePestanas);
       document.removeEventListener('visibilitychange', actualizarHorario);
     };
   }, []);
