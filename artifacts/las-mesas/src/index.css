@@ -2739,17 +2739,17 @@ html.dark .home-about-tags span { border-color: rgba(212,175,55,.38) !important;
   justify-content: center;
   min-height: 44px;
   padding: 8px 18px;
-  border: 1px solid #a17c26;
+  border: 1px solid #d4af37;
   border-radius: 8px;
-  background: transparent;
-  color: #5c471c;
+  background: #d4af37;
+  color: #29251e;
   font-size: .84rem;
   font-weight: 800;
   text-decoration: none;
 }
-.home-about-more:hover { background: rgba(161, 124, 38, .12); }
+.home-about-more:hover { background: #e2bf50; border-color: #e2bf50; }
 .home-about-more:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-html.dark .home-about-more { border-color: #b99a4e; color: #f0d987; }
+html.dark .home-about-more:focus-visible { outline-color: #f0d987; }
 .home-visit { --visit-ink: #2C2A26; --visit-gold: #D4AF37; --visit-rule: #E5DFD3; --visit-hover: #EFE6D7; --visit-open: #24583A; position: relative; overflow: hidden; color: var(--visit-ink); background: var(--fondo-web); }
 html.dark .home-visit {
   --visit-ink: #F9F6F0;
