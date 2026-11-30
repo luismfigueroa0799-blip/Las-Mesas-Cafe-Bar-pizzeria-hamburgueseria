@@ -105,13 +105,37 @@ function App() {
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
-    let vigente = true;
-    fetch('/api/productos?vista=horario', { cache: 'no-store' }).then(async (respuesta) => {
-      if (!respuesta.ok) return;
-      const datos = await respuesta.json();
-      if (vigente) setConfiguracionHorario(normalizarHorario(datos.horario));
-    }).catch(() => undefined);
-    return () => { vigente = false; };
+    let consulta: AbortController | undefined;
+
+    async function actualizarHorario() {
+      if (document.hidden || consulta) return;
+      const solicitud = new AbortController();
+      consulta = solicitud;
+      try {
+        const respuesta = await fetch('/api/productos?vista=horario', {
+          cache: 'no-store',
+          signal: solicitud.signal,
+        });
+        if (!respuesta.ok) return;
+        const datos = await respuesta.json();
+        if (!solicitud.signal.aborted && Array.isArray(datos.horario?.semanal)) {
+          setConfiguracionHorario(normalizarHorario(datos.horario));
+        }
+      } catch {
+        // Conserva el último horario disponible y vuelve a consultar después.
+      } finally {
+        consulta = undefined;
+      }
+    }
+
+    void actualizarHorario();
+    const timer = window.setInterval(actualizarHorario, 60_000);
+    document.addEventListener('visibilitychange', actualizarHorario);
+    return () => {
+      consulta?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', actualizarHorario);
+    };
   }, []);
   const [activeSlug, setActiveSlug] = useState(CATEGORIES[0].slug);
   const [productos, setProductos] = useState<Product[]>([]);
