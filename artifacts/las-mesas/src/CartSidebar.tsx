@@ -67,9 +67,8 @@ interface CartSidebarProps {
   onClose: () => void;
   mesaUrl: string;
   tipoEntrega: Exclude<TipoEntrega, 'mesa'>;
-  onTipoEntregaChange: (tipo: Exclude<TipoEntrega, 'mesa'>) => void;
 }
-const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoEntrega, onTipoEntregaChange }) => {
+const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoEntrega }) => {
   const { cart, removeFromCart, clearCart, total } = useCart();
   const { t } = useI18n();
   const [datos, setDatos] = useState<DatosCliente>(vacio);
@@ -526,18 +525,12 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
                     </p>
                   </div>
                 ) : (
-                  <label className="cart-field">
-                    <span>{t('carrito.tipoEntrega')} *</span>
-                    <select
-                      className="cart-select-entrega"
-                      value={tipoEntrega}
-                      onChange={(e) => onTipoEntregaChange(e.target.value === 'domicilio' ? 'domicilio' : 'recogida')}
-                      data-testid="select-tipo-entrega"
-                    >
-                      <option value="domicilio">{t('carrito.domicilio')}</option>
-                      <option value="recogida">{t('carrito.recogida')}</option>
-                    </select>
-                  </label>
+                  <div className="cart-field">
+                    <span>{t('carrito.tipoEntrega')}</span>
+                    <p className="cart-mesa" data-testid="cart-tipo-entrega">
+                      {t(`carrito.${tipoEntrega}`)}
+                    </p>
+                  </div>
                 )}
 
                 {tipoEntregaActiva === 'domicilio' && (

@@ -151,7 +151,9 @@ function App() {
   const entregaUrl = parametrosPedido.get('entrega');
   const [entregaElegida, setEntregaElegida] = useState<'recogida' | 'domicilio' | null>(null);
   const tipoEntrega = entregaElegida ?? (entregaUrl === 'domicilio' ? 'domicilio' : 'recogida');
-  useEffect(() => { setEntregaElegida(null); }, [search]);
+  useEffect(() => {
+    if (entregaUrl === 'domicilio' || entregaUrl === 'recogida') setEntregaElegida(entregaUrl);
+  }, [entregaUrl]);
   const mesaQuery = parametrosPedido.get('mesa');
   const mesaActual = mesaQuery && Number.isInteger(Number(mesaQuery)) && Number(mesaQuery) >= 1 && Number(mesaQuery) <= 9
     ? String(Number(mesaQuery))
@@ -900,7 +902,7 @@ function App() {
         </button>
       )}
       <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
-        tipoEntrega={tipoEntrega} onTipoEntregaChange={setEntregaElegida} />
+        tipoEntrega={tipoEntrega} />
       <RuletaPremio onAbrirCarrito={() => setCartOpen(true)} />
       <AvisoCookies />
     </>
