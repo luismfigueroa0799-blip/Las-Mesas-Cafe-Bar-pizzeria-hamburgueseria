@@ -27,6 +27,7 @@ import {
   CATEGORIES,
   categoriasDe,
   getProductos,
+  PRODUCTS_LOCALES,
   type Category,
   type Product,
 } from '@/products';
@@ -240,27 +241,37 @@ function App() {
 
   // Cargar la carta desde la API (lee Neon: ids, precios y disponibilidad).
   useEffect(() => {
-    let vigente = true;
-    const cargar = async () => {
-      const todos = await getProductos();
-      if (!vigente) return;
-      setProductos(todos);
-    };
-    void cargar();
-    // Si desde el panel de inventario se marca un producto como agotado, la
-    // carta se refresca sola en esta pestaña.
-    const pararEscucha = alCambiarMenu(() => void cargar());
+    let consulta: AbortController | undefined;
+    let cartaCargada = false;
 
-    // La carta se refresca sola cada minuto: asi un cliente que tiene la
-    // carta abierta ve al instante que un producto se ha agotado, este en el
-    // movil que sea. (Tambien se refresca al instante si el panel de
-    // inventario esta abierto en este mismo navegador.)
-    const refresco = window.setInterval(() => void cargar(), 60000);
+    async function cargar(forzar = false) {
+      if (document.hidden && !forzar) return;
+      if (consulta && !forzar) return;
+      consulta?.abort();
+      const solicitud = new AbortController();
+      consulta = solicitud;
+      const todos = await getProductos(solicitud.signal);
+      if (solicitud.signal.aborted) return;
+      consulta = undefined;
+      if (todos) {
+        cartaCargada = true;
+        setProductos(todos);
+      } else if (!cartaCargada) {
+        setProductos(PRODUCTS_LOCALES);
+      }
+    }
+
+    const alVolver = () => void cargar();
+    void cargar();
+    const pararEscucha = alCambiarMenu(() => void cargar(true));
+    const refresco = window.setInterval(alVolver, 5_000);
+    document.addEventListener('visibilitychange', alVolver);
 
     return () => {
-      vigente = false;
+      consulta?.abort();
       pararEscucha();
       window.clearInterval(refresco);
+      document.removeEventListener('visibilitychange', alVolver);
     };
   }, []);
 
