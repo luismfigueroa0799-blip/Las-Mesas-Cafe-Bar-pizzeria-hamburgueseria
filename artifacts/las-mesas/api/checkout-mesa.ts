@@ -14,6 +14,9 @@
 //
 // Estilo Node (req, res) de serverless functions de Vercel.
 
+import { origenDelMismoSitio } from './_admin-auth.js';
+import { ErrorEfectivo, qrEfectivoValido, registrarEfectivo } from './_cash-mesa.js';
+
 type Global = Record<string, any>;
 const g = globalThis as unknown as Global;
 
@@ -47,7 +50,7 @@ const N8N_WEBHOOK_MESA_POR_DEFECTO =
   'https://las-mesas-cafe-bar-pizzeria-hamburgueseria-7l1h-git-main-luism4.vercel.app/api/crear-pedido-mesa';
 
 function leerCuerpo(req: Req): any {
-  return req.body;
+  return typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
 }
 
 function responder(res: Res, cuerpo: unknown, estado = 200): void {
@@ -69,7 +72,7 @@ function urlWebhookN8n(produccion: boolean): string {
 }
 
 let poolHorario: any = null;
-async function pedidoPermitidoPorHorario(): Promise<boolean> {
+async function pedidoPermitidoPorHorario(estricto = false): Promise<boolean> {
   const horarioInicial = { semanal: [
     [{ inicio: '18:00', fin: '23:00' }], [{ inicio: '18:00', fin: '23:00' }],
     [{ inicio: '18:00', fin: '23:00' }], [{ inicio: '18:00', fin: '23:00' }],
@@ -83,7 +86,10 @@ async function pedidoPermitidoPorHorario(): Promise<boolean> {
       const pg: any = await import('pg'); const Pool = pg?.default?.Pool ?? pg?.Pool;
       if (Pool) poolHorario = new Pool({ connectionString: connection, max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000, ssl: connection.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false } });
     }
-    const filas = poolHorario ? await poolHorario.query('select config from public.business_hours where id=$1', ['local']).then((r: any) => r.rows ?? []).catch(() => []) : [];
+    const filas = poolHorario ? await poolHorario.query('select config from public.business_hours where id=$1', ['local']).then((r: any) => r.rows ?? []).catch((error: unknown) => {
+      if (estricto && (error as { code?: string })?.code !== '42P01') throw error;
+      return [];
+    }) : [];
     const horario = filas[0]?.config ?? horarioInicial;
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Atlantic/Canary', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
     const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
@@ -100,6 +106,7 @@ async function pedidoPermitidoPorHorario(): Promise<boolean> {
     });
   } catch (error) {
     log('No se pudo consultar el horario guardado; se mantiene el horario habitual.', error);
+    if (estricto) throw error;
     return true;
   }
 }
@@ -136,6 +143,25 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       { error: 'Mesa inválida: debe ser un número del 1 al 9' },
       400
     );
+  }
+
+  if (body.metodoPago === 'efectivo') {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!origenDelMismoSitio(req) || tipoEntrega !== 'mesa' || !qrEfectivoValido(mesaNum, body.firmaEfectivo)) {
+      return responder(res, { error: 'El efectivo requiere el QR vigente de esta mesa. Pídeselo al personal de barra.' }, 403);
+    }
+    try {
+      if (!(await pedidoPermitidoPorHorario(true))) {
+        return responder(res, { error: 'El local está cerrado y no se pueden enviar pedidos.' }, 403);
+      }
+      if (!poolHorario) return responder(res, { error: 'El pago en efectivo no está disponible ahora.' }, 503);
+      const pedido = await registrarEfectivo(poolHorario, mesaNum, body);
+      return responder(res, { ok: true, metodoPago: 'efectivo', ...pedido }, 200);
+    } catch (error) {
+      if (error instanceof ErrorEfectivo) return responder(res, { error: error.message }, error.codigo);
+      log('No se pudo registrar la comanda de efectivo.', (error as { code?: string })?.code);
+      return responder(res, { error: 'No se pudo confirmar la comanda. Reintenta el mismo envío o consulta con barra.' }, 503);
+    }
   }
 
   if (!(await pedidoPermitidoPorHorario())) {
@@ -184,7 +210,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         total: Number(total).toFixed(2),
         direccion: direccion ?? '',
         mesa: String(mesaNum),
-        urlOrigen: urlOrigen ?? '',
+        urlOrigen: String(urlOrigen ?? '').split('#')[0],
       }),
     });
 

@@ -10,6 +10,7 @@
 // Los productos viven en NEON, en la tabla `products`
 // (id, name, description, price, image_url, is_available, category_id).
 import { origenDelMismoSitio, puedeEntrar, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
+import { cobrarMesa, ErrorEfectivo, mesasPendientes } from './_cash-mesa.js';
 import { autorizarDispositivo, idDispositivoAutorizado } from './_staff-devices.js';
 
 type Global = Record<string, any>;
@@ -124,6 +125,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const panelPush = String(cuerpo.panel ?? '').toLowerCase();
     if (panelPush === 'barra' || panelPush === 'cocina') panelSolicitado = panelPush;
   }
+  if (metodo === 'POST' && accion === 'cobrar_mesa') panelSolicitado = 'barra';
   if (metodo === 'POST' && accion === 'actualizar_cocina') panelSolicitado = 'cocina';
   if (rol !== 'admin' && panelSolicitado && await autorizarDispositivo(req, panelSolicitado)) rol = panelSolicitado;
   if (!rol) {
@@ -158,10 +160,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const resultado = await pool.query(
         `select p.id, p.id_pedido, p.cliente_nombre, p.cliente_telefono, p.direccion,
                 p.productos, p.total, p.tipo_entrega, p.estado, p.estado_cocina, p.fecha,
-                coalesce(to_jsonb(p)->>'mesa', to_jsonb(p)->>'mesa_id', '') as mesa
+                to_jsonb(p)->>'metodo_pago' as metodo_pago,
+                coalesce(to_jsonb(p)->>'mesa_efectivo', to_jsonb(p)->>'mesa', to_jsonb(p)->>'mesa_id', '') as mesa
          from public.pedidos p
          where coalesce(p.fecha, now()) >= now() - interval '${esVistaBarra ? '30 days' : '3 days'}'
-           and lower(btrim(coalesce(p.estado, ''))) in ('pagado', 'paid')
+           and (lower(btrim(coalesce(p.estado, ''))) in ('pagado', 'paid')
+             or (to_jsonb(p)->>'metodo_pago' = 'efectivo' and p.estado = 'pendiente'))
          order by p.fecha desc nulls last, p.id desc
          limit ${esVistaBarra ? 500 : 150}`,
       );
@@ -181,14 +185,17 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           productos,
           total: Number(fila.total ?? 0),
           tipoEntrega: String(fila.tipo_entrega ?? '').toLowerCase(),
+          metodoPago: fila.metodo_pago === 'efectivo' ? 'efectivo' : 'tarjeta',
           estadoPago: String(fila.estado ?? '').toLowerCase(),
           estadoCocina: String(fila.estado_cocina ?? 'pendiente').toLowerCase(),
           fecha: fila.fecha ? new Date(fila.fecha).toISOString() : null,
         };
       });
-      responder(res, esVistaBarra
-        ? { pedidos, pushPublicKey: String(entorno().VAPID_PUBLIC_KEY ?? '').trim() || null }
-        : { pedidos, pushPublicKey: String(entorno().VAPID_PUBLIC_KEY ?? '').trim() || null });
+      const cashSchema = esVistaBarra && Boolean((await pool.query(
+        "select to_regclass('public.pedidos_efectivo_pendiente_idx') is not null as listo"
+      )).rows[0]?.listo);
+      responder(res, { pedidos, pushPublicKey: String(entorno().VAPID_PUBLIC_KEY ?? '').trim() || null,
+        ...(esVistaBarra ? { mesasPendientes: cashSchema ? await mesasPendientes(pool) : [] } : {}) });
     } catch (error) {
       g.console?.error?.('[admin] no se pudieron cargar los pedidos de cocina:', error);
       responder(res, { error: 'No se pudieron cargar los pedidos de cocina' }, 502);
@@ -201,6 +208,34 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   if (req?.method === 'POST') {
     const body = leerCuerpo(req);
     const accion = String(body.accion ?? '').toLowerCase();
+    if (accion === 'cobrar_mesa') {
+      if (!puedeEntrar(rol, 'barra') || rolDeUsuario(usuario) === 'cocina') {
+        responder(res, { error: 'Solo Barra o Administración puede confirmar el efectivo.' }, 403);
+        return;
+      }
+      const dispositivo = await idDispositivoAutorizado(req, 'barra');
+      if (!dispositivo) { responder(res, { error: 'Confirma desde una tablet autorizada para Barra.' }, 403); return; }
+      const mesa = Number(body.mesa);
+      const ids = Array.isArray(body.ids) ? body.ids.map(Number).sort((a: number, b: number) => a - b) : [];
+      const centimos = Number(body.centimos);
+      if (!Number.isInteger(mesa) || mesa < 1 || mesa > 9 || !ids.length || ids.length > 12 ||
+          ids.some((id: number) => !Number.isSafeInteger(id) || id < 1) || new Set(ids).size !== ids.length ||
+          !Number.isSafeInteger(centimos) || centimos < 1) {
+        responder(res, { error: 'Datos de cobro no válidos.' }, 400);
+        return;
+      }
+      const pool = await poolDeNeon();
+      if (!pool) { responder(res, { error: 'No se puede registrar el cobro ahora.' }, 503); return; }
+      try {
+        const cobrados = await cobrarMesa(pool, mesa, ids, centimos, String(usuario?.id ?? usuario?.email ?? `barra:${dispositivo}`));
+        responder(res, { ok: true, cobrados });
+      } catch (error) {
+        if (error instanceof ErrorEfectivo) { responder(res, { error: error.message }, error.codigo); return; }
+        g.console?.error?.('[barra] no se pudo registrar el cobro:', error);
+        responder(res, { error: 'No se pudo confirmar el cobro. Actualiza la mesa antes de reintentar.' }, 502);
+      }
+      return;
+    }
     if (accion === 'registrar_push' || accion === 'eliminar_push') {
       const panelPush = String(body.panel ?? '').toLowerCase();
       if ((panelPush !== 'barra' && panelPush !== 'cocina') || !puedeEntrar(rol, panelPush)) {
@@ -289,7 +324,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       try {
         await pool.query(`alter table public.pedidos
           add column if not exists estado_cocina text not null default 'pendiente'`);
-        const actual = await pool.query('select estado_cocina, tipo_entrega from public.pedidos where id = $1', [id]);
+        const actual = await pool.query("select estado_cocina, tipo_entrega, to_jsonb(p)->>'metodo_pago' as metodo_pago from public.pedidos p where id = $1", [id]);
         const pedido = actual.rows?.[0];
         if (!pedido) {
           responder(res, { error: 'No se encontró el pedido' }, 404);
@@ -310,6 +345,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         }
         const actualizado = await pool.query(
           `update public.pedidos set estado_cocina = $2
+           ${pedido.metodo_pago === 'efectivo' && siguiente === 'servido' ? ', servido_en = coalesce(servido_en, now())' : ''}
            where id = $1 and estado_cocina = $3 returning id, estado_cocina`,
           [id, siguiente, estadoActual],
         );
