@@ -1,0 +1,37 @@
+/* Public controls only; keep existing positioning, outlines and click targets. */
+:where(#root:has(> .site-topbar) :is(button, [role="button"], summary, a[href]:is(.button, .nav-cta, .nav-link, .social-review-cta, .legal-back, .home-hero-links > a, [data-testid^="link-map"], [data-testid^="link-call"], .home-visit-directions, .home-visit-call, .home-about-more, .text-link))) {
+  position: relative;
+}
+
+:where(.home-hero-cta, .button-gold, .product-card-add, .cart-floating, .nav-cta, .cookie-button-primary) {
+  --lm-button-shine-color: #fff7df99;
+}
+
+:where(#root:has(> .site-topbar) :is(button, [role="button"], summary, a[href]:is(.button, .nav-cta, .nav-link, .social-review-cta, .legal-back, .home-hero-links > a, [data-testid^="link-map"], [data-testid^="link-call"], .home-visit-directions, .home-visit-call, .home-about-more, .text-link)):not(:disabled, [aria-disabled="true"], [aria-busy="true"]))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(112deg, transparent 40%, var(--lm-button-shine-color, #eac37788) 50%, transparent 60%)
+    100% 0 / 300% 100% no-repeat;
+  opacity: 0;
+}
+
+@keyframes lm-button-shine {
+  from { background-position: 100% 0; opacity: 1; }
+  88% { opacity: 1; }
+  to { background-position: 0 0; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(#root:has(> .site-topbar) :is(button, [role="button"], summary, a[href]:is(.button, .nav-cta, .nav-link, .social-review-cta, .legal-back, .home-hero-links > a, [data-testid^="link-map"], [data-testid^="link-call"], .home-visit-directions, .home-visit-call, .home-about-more, .text-link)):not(:disabled, [aria-disabled="true"], [aria-busy="true"])):is(:focus-visible, [data-lm-shine-tap])::before {
+    animation: lm-button-shine 520ms ease-out both;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :where(#root:has(> .site-topbar) :is(button, [role="button"], summary, a[href]:is(.button, .nav-cta, .nav-link, .social-review-cta, .legal-back, .home-hero-links > a, [data-testid^="link-map"], [data-testid^="link-call"], .home-visit-directions, .home-visit-call, .home-about-more, .text-link)):not(:disabled, [aria-disabled="true"], [aria-busy="true"])):hover::before {
+    animation: lm-button-shine 520ms ease-out both;
+  }
+}
