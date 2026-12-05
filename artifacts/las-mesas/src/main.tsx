@@ -8,6 +8,8 @@ import { I18nProvider } from '@/I18nContext';
 
 import './index.css';
 import './admin.css';
+import './button-shine.css';
+import './button-shine';
 
 createRoot(document.getElementById('root')!, {
   // Keeps caught errors off reportError(), which would raise the dev overlay.
