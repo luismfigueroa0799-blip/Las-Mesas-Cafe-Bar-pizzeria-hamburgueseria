@@ -5,6 +5,7 @@ import { formatearPrecio, precioANumero } from '@/precio';
 import { normalizarTelefono, telefonoValido } from '@/telefono';
 import { extraerUrlStripe } from '@/stripe-url';
 import { useI18n } from '@/I18nContext';
+import './cash-mesa.css';
 
 type TipoEntrega = 'recogida' | 'domicilio' | 'mesa';
 
@@ -66,14 +67,20 @@ interface CartSidebarProps {
   open: boolean;
   onClose: () => void;
   mesaUrl: string;
+  firmaEfectivoQr: string;
   tipoEntrega: Exclude<TipoEntrega, 'mesa'>;
 }
-const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoEntrega }) => {
+const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, firmaEfectivoQr, tipoEntrega }) => {
   const { cart, removeFromCart, clearCart, total } = useCart();
   const { t } = useI18n();
   const [datos, setDatos] = useState<DatosCliente>(vacio);
   const [estado, setEstado] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [confirmacionEfectivo, setConfirmacionEfectivo] = useState('');
+  const enviando = useRef(false);
+  const disponibleEfectivo = Boolean(mesaUrl && /^[a-f0-9]{64}$/.test(firmaEfectivoQr));
+  const premioEnCarrito = cart.some(item => item.isPrize);
+  const ultimoIntentoEfectivo = useRef<{ huella: string; id: string } | null>(null);
   const [sugerencias, setSugerencias] = useState<SugerenciaDireccion[]>([]);
   const [buscandoDir, setBuscandoDir] = useState(false);
   const ultimaCalleElegida = useRef('');
@@ -239,8 +246,9 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     // a nuestra API, que tiene la STRIPE_SECRET_KEY y devuelve la url
     // de la sesion de pago de Stripe.
     // Esta web es autonoma: no comparte backend con la app de hamburgueseria.
-  async function irAlPago() {
-    if (!cart.length) return;
+  async function irAlPago(metodo: 'tarjeta' | 'efectivo' = 'tarjeta') {
+    const efectivo = metodo === 'efectivo';
+    if (!cart.length || enviando.current || (efectivo && (!disponibleEfectivo || premioEnCarrito))) return;
     if (!listo) {
       // Se listan los campos concretos que faltan para que se sepa qué corregir.
       setEstado(
@@ -250,8 +258,10 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
       );
       return;
     }
+    enviando.current = true;
     setCargando(true);
-    setEstado('Redirigiendo al pago seguro…');
+    setConfirmacionEfectivo('');
+    setEstado(efectivo ? 'Enviando comanda a barra y cocina…' : 'Redirigiendo al pago seguro…');
 
     const controlador = new AbortController();
     const temporizador = window.setTimeout(() => controlador.abort(), 20000);
@@ -325,13 +335,36 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
               ciudad: datos.ciudad.trim(),
             },
         mesa: esMesaPorQR ? mesaUrl : mesa,
-        urlOrigen: window.location.href,
+        urlOrigen: window.location.href.split('#')[0],
       },
     });
 
     const fallos: string[] = [];
 
     try {
+      if (efectivo) {
+        const huella = JSON.stringify([mesaUrl, articulos.map(({ id, quantity, optionIds, nota }) => [id, quantity, optionIds, nota])]);
+        const clave = 'lasmesas-intento-efectivo';
+        let anterior = ultimoIntentoEfectivo.current;
+        try { if (!anterior) anterior = JSON.parse(sessionStorage.getItem(clave) ?? 'null'); } catch { /* almacenamiento opcional */ }
+        const id = anterior?.huella === huella ? anterior.id : crypto.randomUUID();
+        ultimoIntentoEfectivo.current = { huella, id };
+        try { sessionStorage.setItem(clave, JSON.stringify(ultimoIntentoEfectivo.current)); } catch { /* permite reintentar en memoria */ }
+        const respuesta = await fetch('/api/checkout-mesa', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          signal: controlador.signal,
+          body: JSON.stringify({ items: articulos, customerName: datos.nombre.trim(), total: totalPedido.toFixed(2),
+            tipoEntrega: 'mesa', mesa: mesaUrl, metodoPago: 'efectivo', intentoEfectivo: id, firmaEfectivo: firmaEfectivoQr }),
+        });
+        const resultado = await respuesta.json();
+        if (!respuesta.ok || resultado?.metodoPago !== 'efectivo' || !resultado.codigo) throw new Error(resultado?.error || 'No se pudo confirmar la comanda.');
+        setConfirmacionEfectivo(`Pedido recibido · ${resultado.codigo} · Mesa ${mesaUrl} · ${formatearPrecio(Number(resultado.total))}. ${resultado.cobrado ? 'El efectivo ya consta como cobrado.' : 'Pago en efectivo pendiente.'}`);
+        setEstado('');
+        clearCart();
+        ultimoIntentoEfectivo.current = null;
+        try { sessionStorage.removeItem(clave); } catch { /* almacenamiento opcional */ }
+        return;
+      }
       for (const ruta of rutas) {
         try {
           const respuesta = await fetch(ruta.url, {
@@ -387,15 +420,16 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
       );
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        setEstado('El servidor no ha respondido. Revisa tu conexion e intentalo de nuevo.');
+        setEstado(efectivo ? 'No pudimos confirmar el envío. Reintenta con el mismo carrito o consulta con barra.' : 'El servidor no ha respondido. Revisa tu conexion e intentalo de nuevo.');
       } else {
         setEstado(
           fallos.length
             ? fallos.join(' | ')
-            : 'No se pudo iniciar el pago, revisa tus datos.',
+            : efectivo ? (error instanceof Error ? error.message : 'No se pudo confirmar la comanda.') : 'No se pudo iniciar el pago, revisa tus datos.',
         );
       }
     } finally {
+      enviando.current = false;
       setCargando(false);
       window.clearTimeout(temporizador);
     }
@@ -414,7 +448,9 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
         {cart.length === 0 ? (
           <div className="cart-drawer-body">
-            <p className="cart-empty">{t('carrito.vacio2')}</p>
+            {confirmacionEfectivo
+              ? <p className="cart-status" role="status">{confirmacionEfectivo}</p>
+              : <p className="cart-empty">{t('carrito.vacio2')}</p>}
           </div>
         ) : (
           <>
@@ -647,11 +683,15 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
             {/* ---- Pie fijo: el total y el pago siempre a mano ---- */}
             <div className="cart-drawer-foot">
-              <button type="button" className="cart-checkout w-full" onClick={irAlPago} disabled={cargando || !listo}>
-                {cargando ? 'Procesando…' : t('carrito.pagar')}
+              <button type="button" className="cart-checkout w-full" onClick={() => void irAlPago()} disabled={cargando || !listo}>
+                {cargando ? 'Procesando…' : disponibleEfectivo ? 'Pagar con tarjeta' : t('carrito.pagar')}
                 {listo && !cargando && <> · {totalVisible}</>}
               </button>
-              <button type="button" className="cart-clear w-full" onClick={clearCart}>{t('carrito.vaciar')}</button>
+              {disponibleEfectivo && <button type="button" className="cart-checkout cart-cash-button w-full" onClick={() => void irAlPago('efectivo')} disabled={cargando || !listo || premioEnCarrito}>
+                Enviar pedido y pagar en efectivo
+              </button>}
+              {disponibleEfectivo && premioEnCarrito && <p className="cart-cash-help">Los pedidos con premio se tramitan con tarjeta.</p>}
+              <button type="button" className="cart-clear w-full" onClick={clearCart} disabled={cargando}>{t('carrito.vaciar')}</button>
             </div>
           </>
         )}

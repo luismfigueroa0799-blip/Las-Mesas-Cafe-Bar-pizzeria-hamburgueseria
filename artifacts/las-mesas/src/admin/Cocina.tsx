@@ -17,6 +17,7 @@ interface PedidoCocina {
   total: number;
   tipoEntrega: string;
   estadoPago: string;
+  metodoPago?: 'efectivo' | 'tarjeta';
   estadoCocina: EstadoCocina;
   fecha: string | null;
 }
@@ -420,7 +421,9 @@ const Cocina: React.FC = () => {
                 </ul>
 
                 <div className="cocina-pedido-foot">
-                  <div className="cocina-total"><span>Total</span><strong>{euro(pedido.total)}</strong>{pedido.estadoPago && <small>Pago: {pedido.estadoPago.replaceAll('_', ' ')}</small>}</div>
+                  <div className="cocina-total"><span>Total</span><strong>{euro(pedido.total)}</strong>{pedido.estadoPago && <small>{pedido.metodoPago === 'efectivo'
+                    ? (pedido.estadoPago === 'pagado' ? 'Efectivo cobrado' : 'Efectivo pendiente · gestiona Barra')
+                    : `Pago: ${pedido.estadoPago.replaceAll('_', ' ')}`}</small>}</div>
                   {proxima && <button type="button" className="cocina-accion" onClick={() => void cambiarEstado(pedido, proxima.estado)} disabled={actualizandoId === pedido.id}>
                     {actualizandoId === pedido.id ? <RefreshCw size={16} className="cocina-spin" /> : <Check size={17} />}
                     {actualizandoId === pedido.id ? 'Guardando…' : proxima.texto}

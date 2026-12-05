@@ -219,3 +219,11 @@ html.dark .barra-page .barra-estado-filtros button:not(.activo) { color: #f5f0e6
 html.dark .barra-page .barra-estado-filtros button span { color: #f5f0e6 !important; background: #45413c !important; }
 html.dark .barra-page .barra-live.sin-conexion { color: #ffb6ad !important; }
 @media (max-width: 780px) { .barra-estado-filtros { margin-top: -8px; } }
+
+.barra-efectivo { display: grid; gap: .75rem; margin-block: 1.25rem; }
+.barra-efectivo-titulo, .barra-efectivo-mesa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.barra-efectivo h2 { font-size: 1.2rem; font-weight: 700; }
+.barra-efectivo p { margin: .25rem 0 0; }
+.barra-efectivo-mesa { padding: .8rem 1rem; border: 1px solid #aa792e; border-radius: .7rem; }
+.barra-efectivo-mesa.con-aviso { border-width: 2px; background: #d2962820; }
+.barra-efectivo button { min-height: 44px; }

@@ -1,0 +1,9 @@
+.cart-drawer-foot .cart-cash-button {
+  margin-top: 8px;
+  min-height: 46px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #a47727;
+}
+.cart-drawer-foot .cart-cash-button:not(:disabled):hover { background: #d7ad5c25; }
+.cart-cash-help { font-size: .75rem; margin: 6px 0 0; }

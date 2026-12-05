@@ -158,6 +158,8 @@ function App() {
   const mesaActual = mesaQuery && Number.isInteger(Number(mesaQuery)) && Number(mesaQuery) >= 1 && Number(mesaQuery) <= 9
     ? String(Number(mesaQuery))
     : '';
+  // El fragmento no viaja a la web, analítica ni pasarelas de pago.
+  const firmaEfectivoQr = mesaActual ? new URLSearchParams(window.location.hash.slice(1)).get('efectivo') ?? '' : '';
   const rutaActual = location.replace(/\/+$/, '').toLowerCase();
   const esInicio = rutaActual === '' || rutaActual === '/';
   useLayoutEffect(() => {
@@ -902,7 +904,7 @@ function App() {
           {cartCount > 0 && <span aria-hidden="true">{cartCount}</span>}
         </button>
       )}
-      <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
+      <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual} firmaEfectivoQr={firmaEfectivoQr}
         tipoEntrega={tipoEntrega} />
       <RuletaPremio onAbrirCarrito={() => setCartOpen(true)} />
       <AvisoCookies />
