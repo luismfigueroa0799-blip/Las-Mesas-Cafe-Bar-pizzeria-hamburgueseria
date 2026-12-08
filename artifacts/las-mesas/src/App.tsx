@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
 import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, ShoppingCart, Star, Sun, X } from 'lucide-react';
 import './index.css';
+import Bienvenida from '@/Bienvenida';
 import { useCart } from '@/CartContext';
 import { useTheme } from '@/ThemeContext';
 import { useI18n, type Idioma } from '@/I18nContext';
@@ -882,6 +883,7 @@ function App() {
         <Route>{paginaInicio}</Route>
       </Switch>
       </main>
+      <Bienvenida ruta={location} />
 
       <footer className="site-footer site-footer-compact">
         <div className="shell">

@@ -1,0 +1,67 @@
+.lm-bienvenida {
+  position: fixed;
+  inset: 0;
+  z-index: 980;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, #573320 0%, #312019 52%, #241710 100%);
+  animation: lm-bienvenida-salida 1780ms ease-in-out both;
+}
+
+.lm-bienvenida-marca {
+  position: relative;
+  width: min(81vw, 450px, 85svh);
+  aspect-ratio: 560 / 391;
+}
+
+.lm-bienvenida-marca img,
+.lm-bienvenida-arcos {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lm-bienvenida-arcos path {
+  fill: none;
+  stroke: #efbd70;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  animation: lm-bienvenida-trazo 950ms cubic-bezier(.2,.6,.3,1) both;
+}
+
+.lm-bienvenida-arcos path:nth-child(2) { animation-delay: 90ms; }
+.lm-bienvenida-marca img {
+  object-fit: contain;
+  animation: lm-bienvenida-logo 640ms cubic-bezier(.2,.65,.3,1) 300ms both;
+}
+
+@keyframes lm-bienvenida-trazo {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  25% { opacity: .9; }
+  67% { stroke-dashoffset: 0; opacity: .8; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes lm-bienvenida-logo {
+  0% { opacity: 0; transform: scale(.965); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes lm-bienvenida-salida {
+  0%, 66% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-bienvenida { display: none; }
+}
+
+/* Deja espacio para el aviso de privacidad sin tapar la marca en móvil. */
+@media (max-width: 600px) {
+  .lm-bienvenida-marca {
+    width: min(76vw, 430px, 71svh);
+    transform: translateY(-13svh);
+  }
+}
