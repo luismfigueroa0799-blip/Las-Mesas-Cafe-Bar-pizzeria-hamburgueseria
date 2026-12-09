@@ -10,6 +10,7 @@
 // Los productos viven en NEON, en la tabla `products`
 // (id, name, description, price, image_url, is_available, category_id).
 import { origenDelMismoSitio, puedeEntrar, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
+import { operarComandas } from './_comandas.js';
 import { autorizarDispositivo, idDispositivoAutorizado } from './_staff-devices.js';
 
 type Global = Record<string, any>;
@@ -106,6 +107,7 @@ async function consultarNeon(sql: string, valores: unknown[] = []): Promise<any[
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  if (req.query?.vista === 'comandas') { await operarComandas(req,res); return; }
   const metodo = String(req?.method ?? 'GET').toUpperCase();
   if (metodo !== 'GET' && !origenDelMismoSitio(req)) {
     responder(res, { error: 'Origen no autorizado.' }, 403);

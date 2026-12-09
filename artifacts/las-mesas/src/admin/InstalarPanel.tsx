@@ -6,14 +6,14 @@ declare global {
   interface Window {
     lasMesasPwa?: {
       sync: () => void;
-      takePrompt: (panel: 'admin' | 'barra') => null | { prompt: () => Promise<unknown> };
+      takePrompt: (panel: 'admin' | 'barra' | 'camarero') => null | { prompt: () => Promise<unknown> };
     };
   }
 }
 
-export default function InstalarPanel({ panel, className }: { panel: 'admin' | 'barra'; className?: string }) {
+export default function InstalarPanel({ panel, className }: { panel: 'admin' | 'barra' | 'camarero'; className?: string }) {
   const [mostrar, setMostrar] = useState(false);
-  const nombre = panel === 'admin' ? 'Administración' : 'Barra';
+  const nombre = panel === 'admin' ? 'Administración' : panel === 'barra' ? 'Barra' : 'Camarero';
   const instalado = window.matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone;
   if (instalado) return null;

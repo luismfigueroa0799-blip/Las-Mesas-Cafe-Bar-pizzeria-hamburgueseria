@@ -1,3 +1,4 @@
+import { ComandasPanel } from '@/admin/Camarero';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, Check, ChefHat, Clock3, LogOut, PackageCheck, RefreshCw, Truck, UtensilsCrossed, X } from 'lucide-react';
 import Login, { borrarToken, leerToken } from '@/admin/Login';
@@ -352,6 +353,7 @@ const Cocina: React.FC = () => {
       </header>
 
       <section className="cocina-contenido">
+        <ComandasPanel panel="cocina" />
         <div className="cocina-heading">
           <div>
             <span className="cocina-eyebrow"><UtensilsCrossed size={15} /> Panel de trabajo</span>

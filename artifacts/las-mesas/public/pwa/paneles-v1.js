@@ -2,6 +2,7 @@
   'use strict';
   var perfiles = {
     admin: { name: 'Administración Las Mesas', manifest: '/pwa/admin.webmanifest', icon: '/pwa/admin-192.png' },
+    camarero: { name: 'Camarero Las Mesas', manifest: '/pwa/camarero.webmanifest', icon: '/pwa/camarero-192.png' },
     barra: { name: 'Barra Las Mesas', manifest: '/pwa/barra.webmanifest', icon: '/pwa/barra-192.png' },
     cocina: { name: 'Cocina Las Mesas', manifest: '/manifest.webmanifest', icon: '/assets/logo-las-mesas.jpeg' }
   };
@@ -15,7 +16,7 @@
   }
   function sync() {
     var path = location.pathname.toLowerCase().replace(/\/+$/, '');
-    var siguiente = path === '/admin/barra' ? 'barra' : path === '/admin/cocina' ? 'cocina' :
+    var siguiente = path === '/camarero' ? 'camarero' : path === '/admin/barra' ? 'barra' : path === '/admin/cocina' ? 'cocina' :
       (path === '/admin' || (path.startsWith('/admin/') && path !== '/admin/vincular')) ? 'admin' : '';
     if (siguiente === panel) return;
     panel = siguiente;
@@ -32,7 +33,7 @@
     }
   }
   window.addEventListener('beforeinstallprompt', function (event) {
-    if (panel !== 'admin' && panel !== 'barra') return;
+    if (panel !== 'admin' && panel !== 'barra' && panel !== 'camarero') return;
     event.preventDefault();
     instalacion = event;
   });
