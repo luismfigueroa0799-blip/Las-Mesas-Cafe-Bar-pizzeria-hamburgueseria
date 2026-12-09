@@ -272,7 +272,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         }, 403);
         return;
       }
-      cookiesDispositivo = [crearCookieDispositivo(pairing.secret)];
+      cookiesDispositivo = [crearCookieDispositivo(pairing.secret, role)];
     }
     guardarSesion(res, data, cookiesDispositivo);
     responder(res, { email: user.email, role, expira_en: Number(data?.expires_in ?? 3600) });

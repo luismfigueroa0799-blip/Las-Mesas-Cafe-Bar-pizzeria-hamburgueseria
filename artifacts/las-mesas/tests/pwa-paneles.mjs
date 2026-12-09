@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 const resource=(path)=>readFileSync(new URL('../public/'+path.replace(/^\//,''),import.meta.url));
 const boot=resource('pwa/paneles-v1.js').toString();
 const nodes=[], events={};
-const doc={createElement(tag){return { tag, attrs:{}, setAttribute(k,v){this.attrs[k]=v;}, remove(){nodes.splice(nodes.indexOf(this),1);} };},head:{appendChild(n){nodes.push(n);}}};
+const doc={title:'Las Mesas',createElement(tag){return { tag, attrs:{}, setAttribute(k,v){this.attrs[k]=v;}, remove(){nodes.splice(nodes.indexOf(this),1);} };},head:{appendChild(n){nodes.push(n);}}};
 const window={addEventListener(k,f){events[k]=f;}}, location={pathname:'/admin/inventario'};
 const registrations=[];
 runInNewContext(boot,{window,location,document:doc,navigator:{serviceWorker:{register(...a){registrations.push(a);return Promise.resolve();}}}});
@@ -30,12 +30,14 @@ const barra=check('/admin/barra/','/pwa/barra.webmanifest','/admin/barra');
 const camarero=check('/camarero','/pwa/camarero.webmanifest','/camarero');
 const cocina=check('/admin/cocina','/manifest.webmanifest','/admin/cocina');
 assert.equal(new Set([admin.id,barra.id,cocina.id,camarero.id]).size,4);
-for(const m of [admin,barra,camarero])for(const icon of m.icons){
+assert.deepEqual([barra.name,cocina.name,camarero.name],['Barra','Cocina','Camarero']);
+assert.deepEqual([barra.scope,cocina.scope,camarero.scope],['/admin/barra','/admin/cocina','/camarero']);
+for(const m of [admin,barra,cocina,camarero])for(const icon of m.icons){
  const png=resource(icon.src),[width,height]=icon.sizes.split('x').map(Number);
  assert.equal(png.readUInt32BE(16),width);
  assert.equal(png.readUInt32BE(20),height);
 }
 check('/admin/vincular',null);
-check('/carta',null);
+check('/carta',null);assert.equal(doc.title,'Las Mesas');
 assert.ok(registrations.every(([f,options])=>f==='/service-worker.js'&&options.scope==='/'));
 console.log('Administración, Barra y Camarero instalan por separado; Cocina conserva su identidad; Carta y Vinculación no heredan instalaciones.');

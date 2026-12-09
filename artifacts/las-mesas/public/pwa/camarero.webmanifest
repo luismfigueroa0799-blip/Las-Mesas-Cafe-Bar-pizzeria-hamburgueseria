@@ -1,10 +1,25 @@
 {
-  "id": "/camarero", "name": "Camarero Las Mesas", "short_name": "Camarero",
+  "id": "/camarero",
+  "name": "Camarero",
+  "short_name": "Camarero",
   "description": "Comandas de mesa de Las Mesas",
-  "start_url": "/camarero", "scope": "/camarero", "display": "standalone",
-  "background_color": "#f6f1e7", "theme_color": "#33291e",
-  "icons":[
-    {"src":"/pwa/camarero-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
-    {"src":"/pwa/camarero-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  "start_url": "/camarero",
+  "scope": "/camarero",
+  "display": "standalone",
+  "background_color": "#f6f1e7",
+  "theme_color": "#33291e",
+  "icons": [
+    {
+      "src": "/pwa/camarero-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pwa/camarero-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }

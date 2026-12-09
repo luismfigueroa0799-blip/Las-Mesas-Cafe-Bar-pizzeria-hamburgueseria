@@ -77,7 +77,8 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
       }
       const col=panel==='cocina'?'cocina_listo':panel==='barra'?'barra_listo':null;
       const r=await pool.query(`select id,mesa,lineas,total_cent,cocina_listo,barra_listo,servida_en,creada_en from public.camarero_comandas
-        where creada_en >= (date_trunc('day',now() at time zone 'Atlantic/Canary') at time zone 'Atlantic/Canary')
+        where (creada_en >= (date_trunc('day',now() at time zone 'Atlantic/Canary') at time zone 'Atlantic/Canary')
+          or (servida_en is null and creada_en >= now() - interval '16 hours'))
         ${panel==='camarero'?'and device_id=$1':''}
         ${col?'and '+col+' is not null':''} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
       return send(200,{comandas:r.rows.map((row:any)=>({

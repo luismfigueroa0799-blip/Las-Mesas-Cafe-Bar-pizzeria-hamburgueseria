@@ -1,6 +1,6 @@
 {
   "id": "/admin/barra",
-  "name": "Barra Las Mesas",
+  "name": "Barra",
   "short_name": "Barra",
   "start_url": "/admin/barra",
   "scope": "/admin/barra",
