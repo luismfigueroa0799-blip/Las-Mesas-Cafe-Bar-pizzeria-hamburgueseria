@@ -1,0 +1,18 @@
+.lm-ayuda-instalar {
+  position: fixed;
+  inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
+  z-index: 100;
+  max-width: min(27rem, calc(100vw - 2rem));
+  padding: .8rem 2.7rem .8rem 1rem;
+  border-radius: .75rem;
+  border: 1px solid #d5b579;
+  color: #fff6e3;
+  background: #27221e;
+  box-shadow: 0 6px 24px #0005;
+  white-space: normal;
+}
+.lm-ayuda-instalar p { margin: .4rem 0; font-size: .9rem; }
+.lm-ayuda-instalar button {
+  position: absolute; top: .45rem; right: .45rem; padding: .45rem;
+  background: transparent; color: inherit; border: 1px solid #d5b579; border-radius: .4rem;
+}

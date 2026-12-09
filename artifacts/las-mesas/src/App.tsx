@@ -176,6 +176,7 @@ function App() {
   const esRutaCocina = rutaActual === '/admin/cocina';
   const esRutaBarra = rutaActual === '/admin/barra';
   const esRutaAdmin = rutaActual.startsWith('/admin');
+  useEffect(() => { window.lasMesasPwa?.sync(); }, [rutaActual]);
   const [productosVisibles, setProductosVisibles] = useState(12);
   const { cart, addToCart, clearCart } = useCart();
   const { tema, alternarTema } = useTheme();

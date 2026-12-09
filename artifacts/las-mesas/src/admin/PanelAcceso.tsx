@@ -1,3 +1,4 @@
+import InstalarPanel from '@/admin/InstalarPanel';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LoaderCircle, ShieldAlert } from 'lucide-react';
 import Login, { borrarToken, guardarToken, leerToken } from '@/admin/Login';
@@ -61,6 +62,7 @@ export default function PanelAcceso({ panel, children }: { panel: Panel; childre
           <span className="admin-eyebrow">Acceso restringido</span>
           <h1>Dispositivo no autorizado</h1>
           <p>Este dispositivo no está vinculado a {TITULOS[panel]}. No se pueden mostrar los pedidos desde este enlace.</p>
+          {panel === 'barra' && <InstalarPanel panel="barra" className="admin-boton admin-boton-claro" />}
         </div>
       </div>
     );

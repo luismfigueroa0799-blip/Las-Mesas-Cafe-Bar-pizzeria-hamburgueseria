@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+const resource=(path)=>readFileSync(new URL('../public/'+path.replace(/^\//,''),import.meta.url));
+const boot=resource('pwa/paneles-v1.js').toString();
+const nodes=[], events={};
+const doc={createElement(tag){return { tag, attrs:{}, setAttribute(k,v){this.attrs[k]=v;}, remove(){nodes.splice(nodes.indexOf(this),1);} };},head:{appendChild(n){nodes.push(n);}}};
+const window={addEventListener(k,f){events[k]=f;}}, location={pathname:'/admin/inventario'};
+const registrations=[];
+runInNewContext(boot,{window,location,document:doc,navigator:{serviceWorker:{register(...a){registrations.push(a);return Promise.resolve();}}}});
+const manifest=()=>nodes.filter(n=>n.attrs.rel==='manifest');
+const check=(route,expected,app)=>{
+ location.pathname=route;
+ window.lasMesasPwa.sync();
+ assert.equal(manifest().length,expected?1:0);
+ if(!expected)return;
+ assert.equal(manifest()[0].attrs.href,expected);
+ const m=JSON.parse(resource(expected));
+ assert.equal(m.start_url,app);
+ assert.equal(m.display,'standalone');
+ assert.ok(m.start_url.startsWith(m.scope));
+ return m;
+};
+const admin=check('/admin/inventario','/pwa/admin.webmanifest','/admin/inventario');
+const prompt={preventDefault(){this.prevented=true;}};events.beforeinstallprompt(prompt);
+assert.equal(prompt.prevented,true);
+assert.equal(window.lasMesasPwa.takePrompt('barra'),null);
+assert.equal(window.lasMesasPwa.takePrompt('admin'),prompt);
+const barra=check('/admin/barra/','/pwa/barra.webmanifest','/admin/barra');
+const cocina=check('/admin/cocina','/manifest.webmanifest','/admin/cocina');
+assert.equal(new Set([admin.id,barra.id,cocina.id]).size,3);
+for(const m of [admin,barra])for(const icon of m.icons){
+ const png=resource(icon.src),[width,height]=icon.sizes.split('x').map(Number);
+ assert.equal(png.readUInt32BE(16),width);
+ assert.equal(png.readUInt32BE(20),height);
+}
+check('/admin/vincular',null);
+check('/carta',null);
+assert.ok(registrations.every(([f,options])=>f==='/service-worker.js'&&options.scope==='/'));
+console.log('Administración y Barra instalan por separado; Cocina conserva su identidad; Carta y Vinculación no heredan instalaciones.');

@@ -1,3 +1,4 @@
+import InstalarPanel from '@/admin/InstalarPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, ClipboardList, LayoutDashboard, Package, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
 import { Link } from 'wouter';
@@ -398,12 +399,13 @@ const Inventario: React.FC = () => {
           <button type="button" className="admin-boton admin-boton-claro" onClick={() => setDispositivosAbierto(true)}>
             <ShieldCheck size={16} /> Dispositivos
           </button>
-          <Link className="admin-boton admin-boton-claro" href="/admin/cocina">
+          <a className="admin-boton admin-boton-claro" href="/admin/cocina">
             <ClipboardList size={16} /> Cocina
-          </Link>
-          <Link className="admin-boton admin-boton-claro" href="/admin/barra">
+          </a>
+          <a className="admin-boton admin-boton-claro" href="/admin/barra">
             <FileText size={16} /> Barra
-          </Link>
+          </a>
+          <InstalarPanel panel="admin" className="admin-boton admin-boton-claro" />
           <Link className="admin-boton admin-boton-claro" href="/admin/celebraciones">
             <PartyPopper size={16} /> Celebraciones
           </Link>
