@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
+import { Link, Redirect, Route, Switch, useLocation, useSearch } from 'wouter';
 import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, ShoppingCart, Star, Sun, X } from 'lucide-react';
 import './index.css';
 import Bienvenida from '@/Bienvenida';
@@ -434,6 +434,7 @@ function App() {
   if (esRutaLogin) return <Login />;
   if (esRutaVinculacion) {
     const panel = new URLSearchParams(window.location.search).get('panel');
+    if (panel === 'camarero') return <Redirect to="/camarero" replace />;
     const destino = panel === 'barra' ? '/admin/barra' : '/admin/cocina';
     return <Login destino={destino} />;
   }

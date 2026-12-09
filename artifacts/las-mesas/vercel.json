@@ -1,6 +1,14 @@
 {
   "framework": "vite",
   "outputDirectory": "dist/public",
+  "redirects": [
+    {
+      "source": "/admin/vincular",
+      "has": [{ "type": "query", "key": "panel", "value": "camarero" }],
+      "destination": "/camarero",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/).*)",
