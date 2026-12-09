@@ -27,10 +27,19 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const destino = new URL(event.notification.data?.url || '/admin/cocina', self.location.origin).href;
-  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientes) => {
-    const existente = clientes.find((cliente) => new URL(cliente.url).origin === self.location.origin);
-    if (existente) return existente.focus().then(() => existente.navigate(destino));
-    return self.clients.openWindow(destino);
+  const url = new URL(event.notification.data?.url || '/admin/cocina', self.location.origin);
+  const destino = url.origin === self.location.origin && ['/admin/cocina', '/admin/barra'].includes(url.pathname)
+    ? url : new URL('/admin/cocina', self.location.origin);
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientes) => {
+    const existente = clientes.find((cliente) => {
+      const current = new URL(cliente.url);
+      return current.origin === destino.origin && current.pathname === destino.pathname;
+    });
+    if (!existente) return self.clients.openWindow(destino.href);
+    if (existente.url !== destino.href) {
+      const updated = await existente.navigate(destino.href).catch(() => null);
+      return (updated || existente).focus();
+    }
+    return existente.focus();
   }));
 });

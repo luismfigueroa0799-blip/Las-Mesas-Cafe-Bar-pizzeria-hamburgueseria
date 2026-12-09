@@ -124,6 +124,10 @@ const Cocina: React.FC = () => {
   const sonidoRef = useRef(false);
   const audioRef = useRef<AudioContext | null>(null);
   const avisoTimer = useRef<number | null>(null);
+  const avisarNuevaComanda = useCallback(() => {
+    if (sonidoRef.current && audioRef.current) tocarAviso(audioRef.current);
+  }, []);
+
 
   useEffect(() => {
     setComprobandoSesion(false);
@@ -240,6 +244,11 @@ const Cocina: React.FC = () => {
         throw new Error('Este iPad no admite notificaciones web. Actualiza iPadOS y abre Cocina desde la pantalla de inicio.');
       }
 
+      if (!pushActivo) {
+        if (!pushPublicKey) throw new Error('Falta configurar la clave pública de notificaciones en el servidor.');
+        const permiso = await Notification.requestPermission();
+        if (permiso !== 'granted') throw new Error('Permite las notificaciones de Cocina en los ajustes del iPad.');
+      }
       const registro = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
       await navigator.serviceWorker.ready;
       const suscripcionActual = await registro.pushManager.getSubscription();
@@ -254,9 +263,7 @@ const Cocina: React.FC = () => {
         setPushMensaje('Avisos de pedidos desactivados en este iPad.');
         return;
       }
-      if (!pushPublicKey) throw new Error('Falta configurar la clave pública de notificaciones en el servidor.');
-      const permiso = await Notification.requestPermission();
-      if (permiso !== 'granted') throw new Error('Permite las notificaciones de Cocina en los ajustes del iPad.');
+      if (!pushPublicKey || Notification.permission !== 'granted') throw new Error('Activa el permiso de avisos y vuelve a intentarlo.');
       const bytesClave = clavePushABuffer(pushPublicKey);
       const claveServidor = new ArrayBuffer(bytesClave.byteLength);
       new Uint8Array(claveServidor).set(bytesClave);
@@ -272,7 +279,7 @@ const Cocina: React.FC = () => {
       const data = await respuesta.json();
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de este iPad.');
       setPushActivo(true);
-      setPushMensaje('La suscripción de este iPad quedó guardada. Falta autorizar y configurar el envío de notificaciones desde el servidor para que lleguen pedidos.');
+      setPushMensaje('Avisos del dispositivo activados para pedidos y comandas nuevas.');
     } catch (error) {
       setPushMensaje(error instanceof Error ? error.message : 'No se pudieron activar los avisos push.');
     } finally {
@@ -353,7 +360,7 @@ const Cocina: React.FC = () => {
       </header>
 
       <section className="cocina-contenido">
-        <ComandasPanel panel="cocina" />
+        <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} />
         <div className="cocina-heading">
           <div>
             <span className="cocina-eyebrow"><UtensilsCrossed size={15} /> Panel de trabajo</span>

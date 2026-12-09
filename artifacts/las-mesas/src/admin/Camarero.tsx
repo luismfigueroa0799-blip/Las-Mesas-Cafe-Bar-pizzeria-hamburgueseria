@@ -63,9 +63,30 @@ function Ronda({row,panel,onAction,busy}: {row:Comanda;panel:Panel;onAction:(r:C
       <button type="button" className="cm-primary" disabled={busy} onClick={()=>onAction(row)}>{esEstacion?'Marcar lista':'Marcar servida'}</button>}
   </article>;
 }
-export function ComandasPanel({panel, independiente=false}: {panel:'admin'|'cocina'|'barra';independiente?:boolean}){
+export function ComandasPanel({panel, independiente=false, onNueva}: {panel:'admin'|'cocina'|'barra';independiente?:boolean;onNueva?:()=>void}){
   const {rows,error,cargando,refresh}=useComandas(panel);
   const [busy,setBusy]=useState(false),[aviso,setAviso]=useState('');
+  const [nueva,setNueva]=useState('');
+  const vistas=useRef<Set<string>|null>(null);
+  const temporizador=useRef<number|null>(null);
+  const seccion=useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    if (window.location.hash==='#comandas-camarero') seccion.current?.scrollIntoView({block:'start'});
+  },[]);
+  useEffect(()=>{
+    if(panel==='admin'||cargando||error)return;
+    const vistos=vistas.current;
+    if(!vistos){vistas.current=new Set(rows.map(r=>r.id));return;}
+    const nuevas=rows.filter(r=>!vistos.has(r.id));
+    nuevas.forEach(r=>vistos.add(r.id));
+    if(!nuevas.length)return;
+    setNueva(nuevas.length===1?`Nueva comanda de la mesa ${nuevas[0].mesa}`:`${nuevas.length} comandas nuevas`);
+    onNueva?.();
+    if(temporizador.current)window.clearTimeout(temporizador.current);
+    temporizador.current=window.setTimeout(()=>setNueva(''),12000);
+  },[rows,cargando,error,panel,onNueva]);
+  useEffect(()=>()=>{if(temporizador.current)window.clearTimeout(temporizador.current);},[]);
+
   async function marcar(r:Comanda){
     if(busy)return;
     setBusy(true);setAviso('');
@@ -73,11 +94,12 @@ export function ComandasPanel({panel, independiente=false}: {panel:'admin'|'coci
     catch(e){setAviso(e instanceof Error?e.message:'No se pudo actualizar.');}
     finally{setBusy(false);}
   }
-  return <section className={`cm-panel ${independiente?'cm-pagina':''}`} aria-label="Comandas de camarero">
+  return <section ref={seccion} id="comandas-camarero" className={`cm-panel ${independiente?'cm-pagina':''}`} aria-label="Comandas de camarero">
     {independiente&&<a href="/admin/inventario">Volver a Administración</a>}
     <div className="cm-head"><div><small>LAS MESAS · HOY</small><h2>Comandas de camarero</h2></div>
       <button type="button" className="cm-alt" onClick={()=>void refresh()}>Actualizar</button></div>
     {panel==='admin'&&<div className="cm-mesas">{mesas.map(n=><div className="cm-mesa" key={n}><strong>{mesaLabel(n)}</strong><small>{moneda(rows.filter(x=>x.mesa===n).reduce((a,r)=>a+r.total_cent,0))}</small></div>)}</div>}
+    {panel!=='admin'&&<div role="status" aria-live="polite">{nueva&&<p className="cm-aviso">{nueva}</p>}</div>}
     {(error||aviso)&&<p role="status" className="cm-error">{aviso||error}</p>}
     {cargando?<p>Cargando comandas…</p>:!rows.length&&!error?<p>Aún no han llegado comandas de camarero.</p>:
       <div className="cm-rondas">{rows.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} />)}</div>}

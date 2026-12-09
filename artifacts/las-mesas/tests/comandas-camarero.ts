@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { operarComandas, estacion, lineasValidas } from '../api/_comandas.js';
+import { avisarComanda } from '../api/_aviso-comanda.js';
 import { crearCookieDispositivo } from '../api/_staff-devices.js';
 const pglite = process.env.PGLITE_ENTRY;
 if(!pglite)throw new Error('PGLITE_ENTRY debe apuntar al módulo PGlite para usar una base temporal, nunca Neon real.');
@@ -13,7 +14,9 @@ await db.exec(`create table products(id text primary key,name text,price numeric
 insert into products values ('pizza','Margarita',8.9,9,true),('beer','Cerveza',2.5,12,true),('agotado','Agotado',1,12,false);
 insert into camarero_devices(device_id,panel,device_name,secret_hash,created_by) values('waiter1','camarero','Prueba','fake-1','fixture'),('waiter2','camarero','Otra prueba','fake-2','fixture');`);
 const devices={phone1:['camarero','waiter1'],phone2:['camarero','waiter2'],kitchen:['cocina','k'],bar:['barra','b']} as const;
+const avisos:any[] = [];
 const deps={
+ avisar:async(_db:any,aviso:any)=>{avisos.push(aviso);},
  usuario:async (req:any)=>req.actor==='owner'?{email:'lasmesascafeteriabar@gmail.com'}:null,
  dispositivo:async (req:any,panel:string)=>{const device=devices[req.actor as keyof typeof devices];return device?.[0]===panel?device[1]:null;},
  base:async()=>db,
@@ -50,5 +53,27 @@ assert.equal((await action('bar','barra',{accion:'listo',id})).status,200);
 assert.equal((await action('kitchen','cocina',{accion:'listo',id})).status,200);
 assert.equal((await action('phone1','camarero',{accion:'servir',id})).status,200);
 assert.ok((await action('owner','admin')).payload.comandas[0].servida_en);
+assert.deepEqual(avisos,[{id,mesa:9,destinos:['cocina','barra']}]);
+const soloBebida=randomUUID();
+assert.equal((await action('phone1','camarero',{accion:'enviar',id:soloBebida,mesa:1,lineas:[beer]})).status,200);
+assert.deepEqual(avisos.at(-1),{id:soloBebida,mesa:1,destinos:['barra']});
+const soloComida=randomUUID();
+assert.equal((await action('phone1','camarero',{accion:'enviar',id:soloComida,mesa:2,lineas:[pizza]})).status,200);
+assert.deepEqual(avisos.at(-1),{id:soloComida,mesa:2,destinos:['cocina']});
+await db.exec(`create table staff_panel_devices(device_id text,panel text,revoked_at timestamptz);
+create table cocina_push_subscriptions(device_id text,endpoint text,subscription jsonb,paneles text[],last_seen timestamptz default now());
+insert into staff_panel_devices values('k','cocina',null),('b','barra',null),('off','barra',now()),('foreign','cocina',null);
+insert into cocina_push_subscriptions(device_id,endpoint,subscription,paneles) values
+ ('k','K','{"device":"K"}',array['cocina']), ('b','B','{"device":"B"}',array['barra']),
+ ('off','OFF','{"device":"OFF"}',array['barra']), ('foreign','F','{"device":"F"}',array['barra']);`);
+const delivered:Record<string,string>[]=[];
+const transport=()=>({sendNotification:async(_sub:object,payload:string)=>{delivered.push(JSON.parse(payload));}});
+const fakeEnv={VAPID_SUBJECT:'mailto:example@example.invalid',VAPID_PUBLIC_KEY:'synthetic',VAPID_PRIVATE_KEY:'synthetic'};
+await avisarComanda(db,{id,mesa:9,destinos:['barra']},transport,fakeEnv);
+assert.equal(delivered.length,1);
+assert.equal(delivered[0].url,'/admin/barra#comandas-camarero');
+assert.equal(delivered[0].body,'Mesa 9. Abre Barra para ver la comanda.');
+await avisarComanda(db,{id,mesa:9,destinos:['cocina','barra']},transport,fakeEnv);
+assert.deepEqual(delivered.slice(1).map(x=>x.url).sort(),['/admin/barra#comandas-camarero','/admin/cocina#comandas-camarero']);
 await db.close();
 console.log('Permisos, nueve mesas, origen, catálogo, reparto, no duplicación y servido: OK.');
