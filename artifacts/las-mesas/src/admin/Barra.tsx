@@ -144,6 +144,11 @@ const Barra: React.FC = () => {
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
         throw new Error('Este navegador no admite avisos push. Abre Barra en Chrome actualizado en la tablet Android.');
       }
+      if (!pushActivo) {
+        if (!pushPublicKey) throw new Error('No se pudo cargar la clave de avisos. Actualiza el panel e inténtalo de nuevo.');
+        const permiso = await Notification.requestPermission();
+        if (permiso !== 'granted') throw new Error('Permite las notificaciones de Chrome en los ajustes de la tablet.');
+      }
       const registro = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
       await navigator.serviceWorker.ready;
       const suscripcionActual = await registro.pushManager.getSubscription();
@@ -161,9 +166,7 @@ const Barra: React.FC = () => {
         setPushMensaje('Avisos de Barra desactivados en esta tablet.');
         return;
       }
-      if (!pushPublicKey) throw new Error('No se pudo cargar la clave de avisos. Actualiza el panel e inténtalo de nuevo.');
-      const permiso = await Notification.requestPermission();
-      if (permiso !== 'granted') throw new Error('Permite las notificaciones de Chrome en los ajustes de la tablet.');
+      if (!pushPublicKey || Notification.permission !== 'granted') throw new Error('Activa el permiso de avisos y vuelve a intentarlo.');
       const bytesClave = clavePushABuffer(pushPublicKey);
       const claveServidor = new ArrayBuffer(bytesClave.byteLength);
       new Uint8Array(claveServidor).set(bytesClave);
@@ -177,7 +180,7 @@ const Barra: React.FC = () => {
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de esta tablet.');
       localStorage.setItem('lasmesas-barra-push', 'activo');
       setPushActivo(true);
-      setPushMensaje('Avisos activados. Esta tablet recibirá una alerta cuando se confirme un pedido pagado.');
+      setPushMensaje('Avisos activados para pedidos pagados y comandas nuevas de Barra.');
     } catch (fallo) {
       setPushMensaje(fallo instanceof Error ? fallo.message : 'No se pudieron activar los avisos push.');
     } finally {

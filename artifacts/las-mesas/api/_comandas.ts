@@ -1,3 +1,4 @@
+import { avisarComanda, type EstacionComanda } from './_aviso-comanda.js';
 import { origenDelMismoSitio, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
 import { baseCamarero, idDispositivoAutorizado } from './_staff-devices.js';
 
@@ -39,12 +40,17 @@ export async function insertarComanda(pool: any, device: string, id: string, mes
   const agregado = await pool.query(`insert into public.camarero_comandas
     (id,device_id,mesa,lineas,total_cent,cocina_listo,barra_listo) values ($1,$2,$3,$4::jsonb,$5,$6,$7)
     on conflict (id) do nothing returning id`, [id,device,mesa,JSON.stringify(lines),total,c?false:null,b?false:null]);
-  if (agregado.rows.length) return 'ok';
+  if (agregado.rows.length) {
+    const destinos: EstacionComanda[] = [];
+    if (c) destinos.push('cocina');
+    if (b) destinos.push('barra');
+    return { destinos };
+  }
   const actual = await pool.query('select device_id, mesa, lineas from public.camarero_comandas where id=$1', [id]);
   return coincide(actual.rows[0]) ? 'ok' : 'conflicto';
 }
-type Dependencias = { usuario: typeof usuarioDeSolicitud; dispositivo: typeof idDispositivoAutorizado; base: typeof baseCamarero };
-const operativo: Dependencias = { usuario: usuarioDeSolicitud, dispositivo: idDispositivoAutorizado, base: baseCamarero };
+type Dependencias = { usuario: typeof usuarioDeSolicitud; dispositivo: typeof idDispositivoAutorizado; base: typeof baseCamarero; avisar?: typeof avisarComanda };
+const operativo: Dependencias = { usuario: usuarioDeSolicitud, dispositivo: idDispositivoAutorizado, base: baseCamarero, avisar: avisarComanda };
 export async function operarComandas(req: any,res: any,deps: Dependencias = operativo) {
   const send = (status: number, json: unknown) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.status(status).json(json); };
   const method=String(req.method??'GET');
@@ -89,6 +95,12 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
       const items=lineasValidas(b.lineas);
       if(!esMesa(b.mesa)||!items)return send(400,{error:'Comprueba la mesa y los productos.'});
       const result=await insertarComanda(pool,device!,b.id,b.mesa,items);
+      if (typeof result === 'object') {
+        // Notificar solo una vez, después de guardar. Un fallo del proveedor no invalida el pedido.
+        try { await deps.avisar?.(pool,{id:b.id,mesa:b.mesa,destinos:result.destinos}); }
+        catch { console.warn('[comandas] no se pudo entregar el aviso de la nueva comanda'); }
+        return send(200,{ok:true});
+      }
       return result==='ok'?send(200,{ok:true}):send(409,{error:result==='agotado'?'Un producto está agotado o cambió. Actualiza la carta antes de enviarlo.':'Ese envío ya está registrado con otros datos.'});
     }
     if(panel==='camarero'&&b.accion==='servir'){
