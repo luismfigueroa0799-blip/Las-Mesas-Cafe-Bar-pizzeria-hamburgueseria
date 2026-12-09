@@ -1,3 +1,4 @@
+import InstalarPanel from '@/admin/InstalarPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, CalendarClock, Check, ChefHat, FileText, LogOut, Printer, RefreshCw, Search, Truck, UtensilsCrossed, X } from 'lucide-react';
 import Login, { borrarToken, leerToken } from '@/admin/Login';
@@ -255,6 +256,7 @@ const Barra: React.FC = () => {
       <header className="barra-topbar">
         <div className="barra-brand"><ChefHat size={20} /><span>Las Mesas</span><i /> Barra</div>
         <nav className="barra-acciones">
+          <InstalarPanel panel="barra" />
           <button type="button" className={pushActivo ? 'barra-avisos-activos' : ''} onClick={() => void alternarAvisosPush()} disabled={pushCargando} aria-pressed={pushActivo}>
             {pushActivo ? <BellRing size={16} /> : <Bell size={16} />}<span>{pushCargando ? 'Configurando…' : pushActivo ? 'Avisos activos' : 'Activar avisos'}</span>
           </button>

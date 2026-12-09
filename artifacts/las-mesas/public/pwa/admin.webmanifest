@@ -1,0 +1,24 @@
+{
+  "id": "/admin/inventario",
+  "name": "Administración Las Mesas",
+  "short_name": "Administración",
+  "start_url": "/admin/inventario",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#182c37",
+  "theme_color": "#182c37",
+  "icons": [
+    {
+      "src": "/pwa/admin-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pwa/admin-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
