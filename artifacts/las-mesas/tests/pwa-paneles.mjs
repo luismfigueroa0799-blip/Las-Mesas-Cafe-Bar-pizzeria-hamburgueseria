@@ -27,9 +27,10 @@ assert.equal(prompt.prevented,true);
 assert.equal(window.lasMesasPwa.takePrompt('barra'),null);
 assert.equal(window.lasMesasPwa.takePrompt('admin'),prompt);
 const barra=check('/admin/barra/','/pwa/barra.webmanifest','/admin/barra');
+const camarero=check('/camarero','/pwa/camarero.webmanifest','/camarero');
 const cocina=check('/admin/cocina','/manifest.webmanifest','/admin/cocina');
-assert.equal(new Set([admin.id,barra.id,cocina.id]).size,3);
-for(const m of [admin,barra])for(const icon of m.icons){
+assert.equal(new Set([admin.id,barra.id,cocina.id,camarero.id]).size,4);
+for(const m of [admin,barra,camarero])for(const icon of m.icons){
  const png=resource(icon.src),[width,height]=icon.sizes.split('x').map(Number);
  assert.equal(png.readUInt32BE(16),width);
  assert.equal(png.readUInt32BE(20),height);
@@ -37,4 +38,4 @@ for(const m of [admin,barra])for(const icon of m.icons){
 check('/admin/vincular',null);
 check('/carta',null);
 assert.ok(registrations.every(([f,options])=>f==='/service-worker.js'&&options.scope==='/'));
-console.log('Administración y Barra instalan por separado; Cocina conserva su identidad; Carta y Vinculación no heredan instalaciones.');
+console.log('Administración, Barra y Camarero instalan por separado; Cocina conserva su identidad; Carta y Vinculación no heredan instalaciones.');

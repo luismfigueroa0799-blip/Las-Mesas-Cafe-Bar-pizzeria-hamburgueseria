@@ -15,6 +15,7 @@ import CelebracionesAdmin from '@/admin/CelebracionesAdmin';
 import ReservasAdmin from '@/admin/ReservasAdmin';
 import GestionOpciones from '@/admin/GestionOpciones';
 import Cocina from '@/admin/Cocina';
+import Camarero, { ComandasPanel } from '@/admin/Camarero';
 import Barra from '@/admin/Barra';
 import Login from '@/admin/Login';
 import PanelAcceso from '@/admin/PanelAcceso';
@@ -436,6 +437,8 @@ function App() {
     const destino = panel === 'barra' ? '/admin/barra' : '/admin/cocina';
     return <Login destino={destino} />;
   }
+  if (rutaActual === '/camarero') return <Camarero />;
+  if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
   if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
   if (esRutaBarra) return <PanelAcceso panel="barra"><Barra /></PanelAcceso>;
   if (esRutaCelebracionesAdmin) return <PanelAcceso panel="admin"><CelebracionesAdmin /></PanelAcceso>;

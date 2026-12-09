@@ -2,11 +2,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 type Global = Record<string, any>;
 const g = globalThis as unknown as Global;
-type PanelStaff = 'barra' | 'cocina';
+export type PanelStaff = 'barra' | 'cocina' | 'camarero';
+export const esPanelStaff = (x: unknown): x is PanelStaff => x === 'barra' || x === 'cocina' || x === 'camarero';
+const dispositivosDe = (p: PanelStaff) => p === 'camarero' ? 'public.camarero_devices' : 'public.staff_panel_devices';
+const codigosDe = (p: PanelStaff) => p === 'camarero' ? 'public.camarero_pair_codes' : 'public.staff_panel_pair_codes';
 
 function env(): Record<string, string | undefined> { return (g.process?.env ?? {}) as Record<string, string | undefined>; }
 function seguro(): boolean { return env().VERCEL === '1' || env().NODE_ENV === 'production'; }
-function nombreCookie(): string { return `${seguro() ? '__Host-' : ''}lm_staff_device`; }
+function nombreCookie(panel: PanelStaff): string { return `${seguro() ? '__Host-' : ''}${panel === 'camarero' ? 'lm_camarero_device' : 'lm_staff_device'}`; }
 function hash(valor: string): string { return createHash('sha256').update(valor).digest('hex'); }
 
 function header(req: any, name: string): string {
@@ -15,8 +18,8 @@ function header(req: any, name: string): string {
   return String(Array.isArray(raw) ? raw[0] ?? '' : raw ?? '');
 }
 
-function cookieDispositivo(req: any): string {
-  const name = nombreCookie();
+function cookieDispositivo(req: any, panel: PanelStaff): string {
+  const name = nombreCookie(panel);
   for (const part of header(req, 'cookie').split(';')) {
     const position = part.indexOf('=');
     if (position <= 0 || part.slice(0, position).trim() !== name) continue;
@@ -25,9 +28,9 @@ function cookieDispositivo(req: any): string {
   return '';
 }
 
-export function crearCookieDispositivo(secret: string): string {
+export function crearCookieDispositivo(secret: string, panel: PanelStaff = 'barra'): string {
   const secure = seguro() ? '; Secure' : '';
-  return `${nombreCookie()}=${encodeURIComponent(secret)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=15552000${secure}`;
+  return `${nombreCookie(panel)}=${encodeURIComponent(secret)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=15552000${secure}`;
 }
 
 let pool: any;
@@ -74,17 +77,55 @@ async function prepararTablas(): Promise<void> {
   return tablasPreparadas;
 }
 
+let camareroPreparado: Promise<void> | null = null;
+export async function prepararTablasCamarero(): Promise<void> {
+  if (!camareroPreparado) {
+    camareroPreparado = (async () => {
+      const db = await base();
+      const cx = await db.connect();
+      try {
+        await cx.query('begin');
+        await cx.query('select pg_advisory_xact_lock(36712091)');
+        await cx.query(`create table if not exists public.camarero_devices (
+          device_id text primary key, panel text not null check (panel='camarero'),
+          device_name text not null, secret_hash text unique not null, created_by text not null,
+          created_at timestamptz not null default now(), last_seen timestamptz, revoked_at timestamptz
+        )`);
+        await cx.query(`create table if not exists public.camarero_pair_codes (
+          code_hash text primary key, panel text not null check (panel='camarero'),
+          device_name text not null, created_by text not null, created_at timestamptz not null default now(),
+          expires_at timestamptz not null, consumed_at timestamptz
+        )`);
+        await cx.query(`create table if not exists public.camarero_comandas (
+          id uuid primary key, device_id text not null references public.camarero_devices(device_id),
+          mesa smallint not null check (mesa between 1 and 9),
+          lineas jsonb not null, total_cent integer not null check (total_cent > 0),
+          cocina_listo boolean, barra_listo boolean, servida_en timestamptz,
+          creada_en timestamptz not null default now(),
+          check (cocina_listo is not null or barra_listo is not null)
+        )`);
+        await cx.query('create index if not exists camarero_comandas_fecha_idx on public.camarero_comandas (creada_en desc)');
+        await cx.query('commit');
+      } catch (e) { await cx.query('rollback'); throw e; }
+      finally { cx.release(); }
+    })().catch((e) => { camareroPreparado = null; throw e; });
+  }
+  return camareroPreparado;
+}
+const prepararPanel = (p: PanelStaff) => p === 'camarero' ? prepararTablasCamarero() : prepararTablas();
+export async function baseCamarero() { await prepararTablasCamarero(); return base(); }
+
 export async function autorizarDispositivo(req: any, panel: PanelStaff): Promise<boolean> {
   return Boolean(await idDispositivoAutorizado(req, panel));
 }
 
 export async function idDispositivoAutorizado(req: any, panel: PanelStaff): Promise<string | null> {
-  const secret = cookieDispositivo(req);
+  const secret = cookieDispositivo(req, panel);
   if (!secret || secret.length < 32) return null;
-  await prepararTablas();
+  await prepararPanel(panel);
   const db = await base();
   const result = await db.query(
-    `update public.staff_panel_devices set last_seen = now()
+    `update ${dispositivosDe(panel)} set last_seen = now()
      where secret_hash = $1 and panel = $2 and revoked_at is null returning device_id`,
     [hash(secret), panel],
   );
@@ -92,14 +133,14 @@ export async function idDispositivoAutorizado(req: any, panel: PanelStaff): Prom
 }
 
 export async function crearCodigoDispositivo(panel: PanelStaff, deviceName: string, createdBy: string): Promise<string> {
-  await prepararTablas();
+  await prepararPanel(panel);
   const db = await base();
   const code = randomBytes(5).toString('hex').toUpperCase();
   const name = deviceName.trim().slice(0, 60);
   if (!name) throw new Error('Escribe un nombre para identificar la tablet.');
-  await db.query('delete from public.staff_panel_pair_codes where expires_at < now() or consumed_at is not null');
+  await db.query(`delete from ${codigosDe(panel)} where expires_at < now() or consumed_at is not null`);
   await db.query(
-    `insert into public.staff_panel_pair_codes (code_hash, panel, device_name, created_by, expires_at)
+    `insert into ${codigosDe(panel)} (code_hash, panel, device_name, created_by, expires_at)
      values ($1, $2, $3, $4, now() + interval '10 minutes')`,
     [hash(code), panel, name, createdBy],
   );
@@ -109,17 +150,17 @@ export async function crearCodigoDispositivo(panel: PanelStaff, deviceName: stri
 export async function vincularDispositivo(code: string, panel: PanelStaff, createdBy: string): Promise<{ secret: string; deviceName: string } | null> {
   const normalizedCode = code.replace(/\s/g, '').toUpperCase();
   if (!/^[A-F0-9]{10}$/.test(normalizedCode)) return null;
-  await prepararTablas();
+  await prepararPanel(panel);
   const db = await base();
   const secret = randomBytes(32).toString('base64url');
   const deviceId = randomUUID();
   const result = await db.query(
     `with used as (
-       update public.staff_panel_pair_codes set consumed_at = now()
+       update ${codigosDe(panel)} set consumed_at = now()
        where code_hash = $1 and panel = $2 and consumed_at is null and expires_at > now()
        returning panel, device_name
      )
-     insert into public.staff_panel_devices (device_id, panel, device_name, secret_hash, created_by)
+     insert into ${dispositivosDe(panel)} (device_id, panel, device_name, secret_hash, created_by)
      select $3, used.panel, used.device_name, $4, $5 from used
      returning device_name`,
     [hash(normalizedCode), panel, deviceId, hash(secret), createdBy],
@@ -135,7 +176,10 @@ export async function listarDispositivos(): Promise<Array<Record<string, unknown
     `select device_id as id, panel, device_name as name, created_at, last_seen
      from public.staff_panel_devices where revoked_at is null order by panel, device_name`,
   );
-  return result.rows ?? [];
+  await prepararTablasCamarero();
+  const camareros = await db.query(`select device_id as id, panel, device_name as name, created_at, last_seen
+     from public.camarero_devices where revoked_at is null order by device_name`);
+  return [...(result.rows ?? []), ...(camareros.rows ?? [])];
 }
 
 export async function revocarDispositivo(deviceId: string): Promise<boolean> {
@@ -161,5 +205,9 @@ export async function revocarDispositivo(deviceId: string): Promise<boolean> {
     );
     await db.query('delete from public.cocina_push_subscriptions where device_id = $1 and cardinality(paneles) = 0', [deviceId]);
   }
-  return Boolean(result.rows?.length);
+  if (result.rows?.length) return true;
+  await prepararTablasCamarero();
+  const camarero = await db.query(`update public.camarero_devices set revoked_at=now()
+    where device_id=$1 and revoked_at is null returning device_id`, [deviceId]);
+  return Boolean(camarero.rows?.length);
 }

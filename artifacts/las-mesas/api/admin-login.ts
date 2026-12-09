@@ -1,5 +1,5 @@
 import { cerrarSesion, esCorreoAdministracion, guardarSesion, origenDelMismoSitio, puedeEntrar, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
-import { autorizarDispositivo, crearCodigoDispositivo, crearCookieDispositivo, listarDispositivos, revocarDispositivo, vincularDispositivo } from './_staff-devices.js';
+import { autorizarDispositivo, crearCodigoDispositivo, crearCookieDispositivo, esPanelStaff, listarDispositivos, revocarDispositivo, vincularDispositivo } from './_staff-devices.js';
 
 type Global = Record<string, any>;
 const g = globalThis as unknown as Global;
@@ -106,7 +106,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const user = await usuarioDeSolicitud(req, res);
     const role = rolDeUsuario(user);
     const requestedPanel = Array.isArray(req.query?.panel) ? req.query?.panel[0] : req.query?.panel;
-    if (requestedPanel === 'cocina' || requestedPanel === 'barra') {
+    if (esPanelStaff(requestedPanel)) {
       if (await autorizarDispositivo(req, requestedPanel)) {
         responder(res, { role: requestedPanel, device_authorized: true });
         return;
@@ -126,11 +126,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
   if (action === 'vincular_dispositivo') {
     const panel = String(body.panel ?? '').toLowerCase();
-    if (panel !== 'barra' && panel !== 'cocina') { responder(res, { error: 'El panel indicado no es válido.' }, 400); return; }
+    if (!esPanelStaff(panel)) { responder(res, { error: 'El panel indicado no es válido.' }, 400); return; }
     try {
       const pairing = await vincularDispositivo(String(body.device_code ?? ''), panel, 'Vinculación por código de Administración');
       if (!pairing) { responder(res, { error: 'El código no es válido, ya se usó o caducó. Pide uno nuevo a Administración.' }, 403); return; }
-      res.setHeader('Set-Cookie', crearCookieDispositivo(pairing.secret));
+      res.setHeader('Set-Cookie', crearCookieDispositivo(pairing.secret, panel));
       responder(res, { role: panel, device_authorized: true, device_name: pairing.deviceName });
     } catch (error) {
       g.console?.error?.('[admin-login] no se pudo vincular el dispositivo:', error);
@@ -149,7 +149,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       }
       if (action === 'crear_codigo_dispositivo') {
         const panel = String(body.panel ?? '').toLowerCase();
-        if (panel !== 'barra' && panel !== 'cocina') { responder(res, { error: 'Selecciona Barra o Cocina.' }, 400); return; }
+        if (!esPanelStaff(panel)) { responder(res, { error: 'Selecciona un panel válido.' }, 400); return; }
         const code = await crearCodigoDispositivo(panel, String(body.device_name ?? ''), String(admin.id ?? admin.email ?? 'admin'));
         responder(res, { code, expires_in_seconds: 600 });
         return;

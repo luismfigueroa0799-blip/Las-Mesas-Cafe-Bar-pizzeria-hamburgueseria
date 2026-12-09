@@ -1,5 +1,6 @@
 'use client';
 
+import InstalarPanel from '@/admin/InstalarPanel';
 import { useEffect, useState } from 'react';
 import { LockKeyhole, Mail } from 'lucide-react';
 
@@ -17,6 +18,7 @@ import { LockKeyhole, Mail } from 'lucide-react';
  * que decirlo en vez de fallar en silencio.
  */
 export const URLS_CON_API = [
+  'las-mesas-cafe-bar-pizzeria-hamburg-psi.vercel.app',
   'las-mesas-cafe-bar-pizzeria-hamburgueseria-7l1h-git-main-luism4.vercel.app',
   'las-mesas-cafe-bar-pizzeria-hamburgueseria-7l1h-cgcz0at74.vercel.app',
 ];
@@ -74,7 +76,8 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
   const [codigoDispositivo, setCodigoDispositivo] = useState('');
 
   const sinApi = sitioSinApi();
-  const accesoAdmin = destino !== '/admin/cocina' && destino !== '/admin/barra';
+  const accesoCamarero = destino === '/camarero';
+  const accesoAdmin = !accesoCamarero && destino !== '/admin/cocina' && destino !== '/admin/barra';
 
   useEffect(() => {
     if (esperaReenvio <= 0) return;
@@ -112,7 +115,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
     setDetalle('');
 
     try {
-      const panel = destino === '/admin/cocina' ? 'cocina' : destino === '/admin/barra' ? 'barra' : 'admin';
+      const panel = accesoCamarero ? 'camarero' : destino === '/admin/cocina' ? 'cocina' : destino === '/admin/barra' ? 'barra' : 'admin';
       const action = accesoAdmin
         ? codigoEnviado ? 'verify_admin_email_code' : 'begin_admin_email_code'
         : 'vincular_dispositivo';
@@ -153,7 +156,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
         return;
       }
 
-      guardarToken('cookie-session');
+      if (!accesoCamarero) guardarToken('cookie-session');
       window.location.assign(destino);
     } catch (error) {
       setError('No se pudo iniciar sesión');
@@ -172,7 +175,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
           Has abierto el panel en un sitio que no tiene la API (el dominio propio
           apunta al proyecto estatico).{' '}
           <a
-            href={'https://' + URLS_CON_API[0] + '/admin/inventario'}
+            href={'https://' + URLS_CON_API[0] + (accesoCamarero ? '/camarero' : '/admin/inventario')}
             target="_blank"
             rel="noreferrer"
           >
@@ -184,11 +187,12 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
 
       <form className="admin-card admin-card-corta" onSubmit={entrar}>
         <span className="admin-eyebrow">{accesoAdmin ? 'Panel interno' : 'Dispositivo autorizado'}</span>
-        <h1>{accesoAdmin ? 'Iniciar sesión' : 'Autorizar dispositivo'}</h1>
+        <h1>{accesoCamarero ? 'Camarero' : accesoAdmin ? 'Iniciar sesión' : 'Autorizar dispositivo'}</h1>
         <p className="admin-sub">{accesoAdmin
           ? 'Escribe tu correo y contraseña. Después te enviaremos un código para confirmar el acceso.'
-          : `Este panel solo se abre en dispositivos autorizados. Pide a Administración el código temporal de ${destino === '/admin/barra' ? 'Barra' : 'Cocina'} para vincular este dispositivo.`}</p>
+          : `Este panel solo se abre en dispositivos autorizados. Pide a Administración el código temporal de ${accesoCamarero ? 'Camarero' : destino === '/admin/barra' ? 'Barra' : 'Cocina'} para vincular este dispositivo.`}</p>
 
+        {accesoCamarero && <InstalarPanel panel="camarero" className="admin-boton admin-boton-claro" />}
         {aviso && <p className="admin-error" role="status">{aviso}</p>}
 
         {accesoAdmin && <label className="admin-field">
