@@ -25,10 +25,11 @@ export async function avisarComanda(pool: any, aviso: Aviso, transporte = obtene
     const { rows } = await pool.query(`
       select s.endpoint, s.subscription, d.panel
         from public.cocina_push_subscriptions s
-        join public.staff_panel_devices d on d.device_id=s.device_id and d.revoked_at is null
+        join public.staff_panel_devices d
+          on d.device_id=coalesce((to_jsonb(s)->'panel_device_ids')->>d.panel, s.device_id) and d.revoked_at is null
        where d.panel=any($1::text[]) and d.panel=any(s.paneles)
        order by s.last_seen desc limit 100`, [destinos]);
-    if (!rows.length) return;
+    if (!rows.length) {console.info('[comandas] sin avisos suscritos para:',destinos.join(','));return;}
     const push = transporte();
     const envios = await Promise.allSettled(rows.map(async (r: {endpoint:string;subscription:object|string;panel:EstacionComanda}) => {
       if (!destinos.includes(r.panel)) return;
@@ -44,7 +45,7 @@ export async function avisarComanda(pool: any, aviso: Aviso, transporte = obtene
       }
     }));
     const fallas = envios.filter(r=>r.status==='rejected').length;
-    if(fallas)console.warn('[comandas] avisos no entregados al proveedor:',fallas);
+    console.info('[comandas] avisos aceptados por proveedor:',envios.length-fallas,'/ destinados:',envios.length);
   } catch(e) {
     // Si aún no hay suscripciones no hay ningún dispositivo que avisar.
     if((e as {code?:string})?.code!=='42P01')console.warn('[comandas] no se pudo consultar o enviar avisos');

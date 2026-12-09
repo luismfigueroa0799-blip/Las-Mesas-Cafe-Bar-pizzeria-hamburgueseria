@@ -94,9 +94,11 @@ export function ComandasPanel({panel, independiente=false, onNueva}: {panel:'adm
     catch(e){setAviso(e instanceof Error?e.message:'No se pudo actualizar.');}
     finally{setBusy(false);}
   }
+  const pendientes = panel === 'admin' ? rows.filter(r=>!r.servida_en).length
+    : rows.filter(r=>panel==='barra'?r.barra_listo===false:r.cocina_listo===false).length;
   return <section ref={seccion} id="comandas-camarero" className={`cm-panel ${independiente?'cm-pagina':''}`} aria-label="Comandas de camarero">
     {independiente&&<a href="/admin/inventario">Volver a Administración</a>}
-    <div className="cm-head"><div><small>LAS MESAS · HOY</small><h2>Comandas de camarero</h2></div>
+    <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>Comandas de camarero</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : pendientes ? <strong>{pendientes} {pendientes===1?'pendiente':'pendientes'}</strong> : 'Sin comandas pendientes'}</p></div>
       <button type="button" className="cm-alt" onClick={()=>void refresh()}>Actualizar</button></div>
     {panel==='admin'&&<div className="cm-mesas">{mesas.map(n=><div className="cm-mesa" key={n}><strong>{mesaLabel(n)}</strong><small>{moneda(rows.filter(x=>x.mesa===n).reduce((a,r)=>a+r.total_cent,0))}</small></div>)}</div>}
     {panel!=='admin'&&<div role="status" aria-live="polite">{nueva&&<p className="cm-aviso">{nueva}</p>}</div>}

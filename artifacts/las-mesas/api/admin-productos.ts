@@ -234,15 +234,19 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         await pool.query(`alter table public.cocina_push_subscriptions
           add column if not exists paneles text[] not null default array['cocina']::text[]`);
         await pool.query(`alter table public.cocina_push_subscriptions add column if not exists device_id text`);
+        await pool.query(`alter table public.cocina_push_subscriptions add column if not exists panel_device_ids jsonb not null default '{}'::jsonb`);
         if (accion === 'registrar_push') {
           await pool.query(
-            `insert into public.cocina_push_subscriptions as push_actual (endpoint, subscription, paneles, device_id)
-             values ($1, $2::jsonb, array[$3]::text[], $4)
+            `insert into public.cocina_push_subscriptions as push_actual (endpoint, subscription, paneles, device_id, panel_device_ids)
+             values ($1, $2::jsonb, array[$3]::text[], $4, jsonb_build_object($3::text,$4::text))
              on conflict (endpoint) do update set
                subscription = excluded.subscription,
                paneles = case when $3 = any(push_actual.paneles)
                  then push_actual.paneles
                  else array_append(push_actual.paneles, $3) end,
+               panel_device_ids = coalesce((select jsonb_build_object(d.panel,d.device_id) from public.staff_panel_devices d
+                    where d.device_id=push_actual.device_id and d.revoked_at is null and d.panel=any(push_actual.paneles)), '{}'::jsonb)
+                    || push_actual.panel_device_ids || excluded.panel_device_ids,
                device_id = excluded.device_id,
                last_seen = now()`,
             [endpoint, JSON.stringify(subscription), panelPush, deviceId],
@@ -251,8 +255,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         } else {
           await pool.query(
             `update public.cocina_push_subscriptions
-             set paneles = array_remove(paneles, $2), last_seen = now()
-             where endpoint = $1 and $2 = any(paneles) and ($3::text is null or device_id = $3)`,
+             set paneles = array_remove(paneles, $2::text), panel_device_ids = panel_device_ids - $2::text, last_seen = now()
+             where endpoint = $1 and $2 = any(paneles) and coalesce(panel_device_ids ->> $2::text, device_id) = $3`,
             [endpoint, panelPush, deviceId],
           );
           await pool.query(

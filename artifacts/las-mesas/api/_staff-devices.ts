@@ -9,7 +9,7 @@ const codigosDe = (p: PanelStaff) => p === 'camarero' ? 'public.camarero_pair_co
 
 function env(): Record<string, string | undefined> { return (g.process?.env ?? {}) as Record<string, string | undefined>; }
 function seguro(): boolean { return env().VERCEL === '1' || env().NODE_ENV === 'production'; }
-function nombreCookie(panel: PanelStaff): string { return `${seguro() ? '__Host-' : ''}${panel === 'camarero' ? 'lm_camarero_device' : 'lm_staff_device'}`; }
+function nombreCookie(panel: PanelStaff): string { return `${seguro() ? '__Host-' : ''}${panel === 'camarero' ? 'lm_camarero_device' : 'lm_staff_'+panel}`; }
 function hash(valor: string): string { return createHash('sha256').update(valor).digest('hex'); }
 
 function header(req: any, name: string): string {
@@ -19,13 +19,17 @@ function header(req: any, name: string): string {
 }
 
 function cookieDispositivo(req: any, panel: PanelStaff): string {
-  const name = nombreCookie(panel);
-  for (const part of header(req, 'cookie').split(';')) {
-    const position = part.indexOf('=');
-    if (position <= 0 || part.slice(0, position).trim() !== name) continue;
-    try { return decodeURIComponent(part.slice(position + 1).trim()); } catch { return ''; }
-  }
-  return '';
+  const values = header(req, 'cookie').split(';');
+  const buscar = (name:string): string | null => {
+    for (const part of values) {
+      const position = part.indexOf('=');
+      if (position <= 0 || part.slice(0, position).trim() !== name) continue;
+      try { return decodeURIComponent(part.slice(position + 1).trim()); } catch { return ''; }
+    }
+    return null;
+  };
+  // Las instalaciones antiguas siguen entrando si el dispositivo está autorizado para este panel.
+  return buscar(nombreCookie(panel)) ?? (panel === 'camarero' ? '' : buscar(`${seguro() ? '__Host-' : ''}lm_staff_device`) ?? '');
 }
 
 export function crearCookieDispositivo(secret: string, panel: PanelStaff = 'barra'): string {
@@ -198,12 +202,17 @@ export async function revocarDispositivo(deviceId: string): Promise<boolean> {
       device_id text
     )`);
     await db.query(`alter table public.cocina_push_subscriptions add column if not exists device_id text`);
-    await db.query(
-      `update public.cocina_push_subscriptions set paneles = array_remove(paneles, $2)
-       where device_id = $1`,
+    await db.query(`alter table public.cocina_push_subscriptions add column if not exists panel_device_ids jsonb not null default '{}'::jsonb`);
+    const retiradas = await db.query(
+      `update public.cocina_push_subscriptions set paneles = array_remove(paneles, $2::text),
+         panel_device_ids = panel_device_ids - $2::text
+       where $2 = any(paneles) and coalesce(panel_device_ids ->> $2::text, device_id) = $1 returning endpoint`,
       [deviceId, String(result.rows[0].panel)],
     );
-    await db.query('delete from public.cocina_push_subscriptions where device_id = $1 and cardinality(paneles) = 0', [deviceId]);
+    if (retiradas.rows.length) await db.query(
+      'delete from public.cocina_push_subscriptions where endpoint=any($1::text[]) and cardinality(paneles)=0',
+      [retiradas.rows.map((row:any)=>row.endpoint)],
+    );
   }
   if (result.rows?.length) return true;
   await prepararTablasCamarero();
