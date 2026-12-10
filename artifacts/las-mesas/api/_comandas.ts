@@ -81,8 +81,9 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
       }
       const col=panel==='cocina'?'cocina_listo':panel==='barra'?'barra_listo':null;
       const r=await pool.query(`select id,mesa,lineas,total_cent,cocina_listo,barra_listo,servida_en,creada_en from public.camarero_comandas
-        where (creada_en >= (date_trunc('day',now() at time zone 'Atlantic/Canary') at time zone 'Atlantic/Canary')
+        where (creada_en >= (((now() at time zone 'Atlantic/Canary'-interval '5 hours')::date + time '05:00') at time zone 'Atlantic/Canary')
           or (servida_en is null and creada_en >= now() - interval '16 hours'))
+        and (to_jsonb(camarero_comandas)->>'cancelada_en') is null
         ${panel==='camarero'?'and device_id=$1':''}
         ${col?'and '+col+' is not null':''} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
       return send(200,{comandas:r.rows.map((row:any)=>({
@@ -136,18 +137,20 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
     }
     if(panel==='camarero'&&b.accion==='servir'){
       const r=await pool.query(`update public.camarero_comandas set servida_en=coalesce(servida_en,now())
-        where id=$1 and device_id=$2 and cocina_listo is distinct from false and barra_listo is distinct from false returning id`,[b.id,device]);
+        where id=$1 and device_id=$2 and cocina_listo is distinct from false and barra_listo is distinct from false
+        and (to_jsonb(camarero_comandas)->>'cancelada_en') is null returning id`,[b.id,device]);
       return r.rows.length?send(200,{ok:true}):send(409,{error:'La comanda no está lista o no pertenece a este dispositivo.'});
     }
     if((panel==='barra'||panel==='cocina')&&b.accion==='listo'){
       const col=panel==='barra'?'barra_listo':'cocina_listo';
-      const r=await pool.query(`update public.camarero_comandas set ${col}=true where id=$1 and ${col}=false returning id,mesa,device_id`,[b.id]);
+      const r=await pool.query(`update public.camarero_comandas set ${col}=true where id=$1 and ${col}=false
+        and (to_jsonb(camarero_comandas)->>'cancelada_en') is null returning id,mesa,device_id`,[b.id]);
       if(r.rows.length){
         try{await deps.avisarListo?.(pool,{...r.rows[0],estacion:panel});}
         catch{console.warn('[comandas] no se pudo enviar el aviso de recogida:',panel);}
         return send(200,{ok:true});
       }
-      const lista=await pool.query(`select 1 from public.camarero_comandas where id=$1 and ${col}=true`,[b.id]);
+      const lista=await pool.query(`select 1 from public.camarero_comandas where id=$1 and ${col}=true and (to_jsonb(camarero_comandas)->>'cancelada_en') is null`,[b.id]);
       return lista.rows.length?send(200,{ok:true}):send(404,{error:'No hay productos de esta comanda en tu panel.'});
     }
     return send(403,{error:'Este panel no puede realizar esa acción.'});

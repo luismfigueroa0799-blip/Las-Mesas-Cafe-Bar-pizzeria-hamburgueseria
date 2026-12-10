@@ -1,7 +1,8 @@
+import { diaOperativo } from './dia-operativo';
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
 import { accionCocina, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
-import { guardarPreferenciaAvisos, useRecuperarAvisos } from './avisos-panel';
+import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, Check, ChefHat, Clock3, LogOut, PackageCheck, RefreshCw, Truck, UtensilsCrossed, X } from 'lucide-react';
@@ -89,6 +90,12 @@ const Cocina: React.FC = () => {
   const [token, setToken] = useState(() => leerToken());
   const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoCocina[]>([]);
+  const [vistaDia,setVistaDia]=useState<'hoy'|'anteriores'>('hoy');
+  const hoyOperativo=diaOperativo(new Date());
+  const pedidosDia=useMemo(()=>pedidos.filter(p=>{
+    const esHoy=!!p.fecha&&diaOperativo(new Date(p.fecha))===hoyOperativo;
+    return vistaDia==='hoy'?esHoy:!esHoy;
+  }),[pedidos,hoyOperativo,vistaDia]);
   const [tipo, setTipo] = useFiltroMesas();
   const [estado, setEstado] = useState<string>('todos');
   const [cargando, setCargando] = useState(false);
@@ -184,7 +191,16 @@ const Cocina: React.FC = () => {
     };
   }, [token, cargarPedidos]);
 
-  const registroPush = useRecuperarAvisos('cocina',token,pushPublicKey,setPushActivo,setPushMensaje);
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    setPushCargando(true);
+    void sincronizarAvisosPanel('cocina', false, controller.signal)
+      .then((activo) => { if (!controller.signal.aborted) setPushActivo(activo); })
+      .catch(() => { if (!controller.signal.aborted) setPushMensaje('No se pudo verificar el aviso de Cocina. Vuelve a abrir el panel o actívalo de nuevo.'); })
+      .finally(() => { if (!controller.signal.aborted) setPushCargando(false); });
+    return () => controller.abort();
+  }, [token]);
 
   async function alternarSonido() {
     if (sonidoRef.current) {
@@ -213,7 +229,6 @@ const Cocina: React.FC = () => {
   }
 
   async function alternarPush() {
-    registroPush.comenzar();
     setPushCargando(true);
     setPushMensaje('');
     try {
@@ -244,7 +259,6 @@ const Cocina: React.FC = () => {
           body: JSON.stringify({ accion: 'eliminar_push', panel: 'cocina', subscription: jsonActual }),
         });
         if (!respuesta.ok) throw new Error('No se pudieron desactivar los avisos de Cocina.');
-        guardarPreferenciaAvisos('cocina',false);
         setPushActivo(false);
         setPushMensaje('Avisos de pedidos desactivados en este iPad.');
         return;
@@ -264,13 +278,11 @@ const Cocina: React.FC = () => {
       });
       const data = await respuesta.json();
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de este iPad.');
-      guardarPreferenciaAvisos('cocina',true);
       setPushActivo(true);
       setPushMensaje('Avisos del dispositivo activados para pedidos y comandas nuevas.');
     } catch (error) {
       setPushMensaje(error instanceof Error ? error.message : 'No se pudieron activar los avisos push.');
     } finally {
-      registroPush.terminar();
       setPushCargando(false);
     }
   }
@@ -308,13 +320,13 @@ const Cocina: React.FC = () => {
     window.location.assign('/login');
   }
 
-  const filtrados = useMemo(() => pedidos.filter((pedido) => {
+  const filtrados = useMemo(() => pedidosDia.filter((pedido) => {
     if(tipo!=='todos'&&tipoPedido(pedido)!==tipo)return false;
     const visible=estadoPedido(pedido);
     if(estado==='finalizado')return finalizado(visible);
     if(estado!=='todos'&&visible!==estado)return false;
     return true;
-  }), [pedidos, tipo, estado]);
+  }), [pedidosDia, tipo, estado]);
 
   const pedidosOrdenados = useMemo(() => [...filtrados].sort((a, b) => {
     const prioridad = (pedido: PedidoCocina) => ({ pendiente: 0, confirmado: 1, preparando: 2, listo: 3, en_reparto: 3, servido: 4, entregado: 4 }[pedido.estadoCocina] ?? 5);
@@ -356,12 +368,16 @@ const Cocina: React.FC = () => {
           <div className={`cocina-actualizacion ${error ? 'sin-conexion' : ultimaActualizacion ? 'conectado' : 'conectando'}`} role="status" aria-live="polite"><span className="cocina-live-dot" />{error ? 'Sin conexión con los pedidos' : ultimaActualizacion ? 'Conectado · actualización cada 3 segundos' : 'Conectando con los pedidos…'}{ultimaActualizacion && <small>Última: {horaPedido(ultimaActualizacion.toISOString())}</small>}</div>
         </div>
 
+        <div className="cocina-estado-filtros" role="group" aria-label="Jornada">
+          <button type="button" aria-pressed={vistaDia==='hoy'} className={vistaDia==='hoy'?'activo':''} onClick={()=>setVistaDia('hoy')}>Hoy · {hoyOperativo.slice(8)}/{hoyOperativo.slice(5,7)}</button>
+          <button type="button" aria-pressed={vistaDia==='anteriores'} className={vistaDia==='anteriores'?'activo':''} onClick={()=>setVistaDia('anteriores')}>Turnos anteriores</button>
+        </div>
         <div className="cocina-tipo-filtros" role="group" aria-label="Filtrar por tipo de pedido">
           {([
-            ['todos', `Todos (${pedidos.length})`],
-            ['mesa', `Mesas (${pedidos.filter(p=>tipoPedido(p)==='mesa').length})`],
-            ['recogida', `Recogida en local (${pedidos.filter(p=>tipoPedido(p)==='recogida').length})`],
-            ['domicilio', `A domicilio (${pedidos.filter(p=>tipoPedido(p)==='domicilio').length})`],
+            ['todos', `Todos (${pedidosDia.length})`],
+            ['mesa', `Mesas (${pedidosDia.filter(p=>tipoPedido(p)==='mesa').length})`],
+            ['recogida', `Recogida en local (${pedidosDia.filter(p=>tipoPedido(p)==='recogida').length})`],
+            ['domicilio', `A domicilio (${pedidosDia.filter(p=>tipoPedido(p)==='domicilio').length})`],
           ] as const).map(([valor, label]) => (
             <button key={valor} type="button" className={tipo === valor ? 'activo' : ''} aria-pressed={tipo===valor} onClick={() => setTipo(valor)}>
               {valor === 'domicilio' ? <Truck size={16} /> : valor === 'mesa' ? <UtensilsCrossed size={16} /> : <PackageCheck size={16} />}{label}
@@ -369,7 +385,7 @@ const Cocina: React.FC = () => {
           ))}
         </div>
 
-        <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} oculto={!muestraComandasDeMesa(tipo)} />
+        <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} oculto={!muestraComandasDeMesa(tipo)} vistaDia={vistaDia} />
 
         <div className="cocina-estado-filtros" role="group" aria-label="Filtrar por estado">
           {FILTROS_ESTADO.map(([valor, label]) => (

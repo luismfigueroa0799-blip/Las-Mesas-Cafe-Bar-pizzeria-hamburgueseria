@@ -1,3 +1,4 @@
+import { operarJornadas } from './_jornada-diaria.js';
 import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
 import { accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
 // API del panel de inventario (/admin/inventario).
@@ -123,6 +124,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const vistaReservas = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
   const usuario = await usuarioDeSolicitud(req, res);
   let rol = rolDeUsuario(usuario);
+  if(req.query?.vista==='jornada'){
+    if(rol!=='admin'){responder(res,{error:'Acceso exclusivo de Administración.'},usuario?403:401);return;}
+    const pool=await poolDeNeon();
+    if(!pool){responder(res,{error:'Neon no está disponible.'},503);return;}
+    await operarJornadas(pool,req,cuerpo,String(usuario?.id??'administración'),(respuesta,estado)=>responder(res,respuesta,estado));
+    return;
+  }
   let panelSolicitado: 'barra' | 'cocina' | null = null;
   if (metodo === 'GET' && (vistaPedidos === 'barra' || vistaPedidos === 'cocina')) panelSolicitado = vistaPedidos;
   if (metodo === 'POST' && (accion === 'registrar_push' || accion === 'eliminar_push' || accion === 'comprobar_push' || accion === 'probar_push')) {
