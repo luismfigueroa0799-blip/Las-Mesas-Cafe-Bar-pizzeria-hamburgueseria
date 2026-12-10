@@ -142,6 +142,7 @@ const Barra: React.FC = () => {
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
         throw new Error('Este navegador no admite avisos push. Abre Barra en Chrome actualizado en la tablet Android.');
       }
+      const permiso = pushActivo ? Notification.permission : await Notification.requestPermission();
       const registro = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
       await navigator.serviceWorker.ready;
       const suscripcionActual = await registro.pushManager.getSubscription();
@@ -160,7 +161,6 @@ const Barra: React.FC = () => {
         return;
       }
       if (!pushPublicKey) throw new Error('No se pudo cargar la clave de avisos. Actualiza el panel e inténtalo de nuevo.');
-      const permiso = await Notification.requestPermission();
       if (permiso !== 'granted') throw new Error('Permite las notificaciones de Chrome en los ajustes de la tablet.');
       const bytesClave = clavePushABuffer(pushPublicKey);
       const claveServidor = new ArrayBuffer(bytesClave.byteLength);
@@ -172,10 +172,10 @@ const Barra: React.FC = () => {
         body: JSON.stringify({ accion: 'registrar_push', panel: 'barra', subscription: suscripcion.toJSON() }),
       });
       const data = await respuesta.json();
-      if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de esta tablet.');
+      if (!respuesta.ok || data.activo !== true) throw new Error(data?.error || 'No se pudieron guardar los avisos de esta tablet.');
       localStorage.setItem('lasmesas-barra-push', 'activo');
       setPushActivo(true);
-      setPushMensaje('Avisos activados. Esta tablet recibirá una alerta cuando se confirme un pedido pagado.');
+      setPushMensaje('Registro verificado en ' + data.dominio);
     } catch (fallo) {
       setPushMensaje(fallo instanceof Error ? fallo.message : 'No se pudieron activar los avisos push.');
     } finally {
@@ -211,9 +211,16 @@ const Barra: React.FC = () => {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ accion: 'registrar_push', panel: 'barra', subscription: suscripcion.toJSON() }),
       });
-      if (respuesta.ok && vigente) setPushActivo(true);
+      const datos = await respuesta.json();
+      if (!vigente) return;
+      setPushActivo(respuesta.ok && datos.activo === true);
+      setPushMensaje(respuesta.ok && datos.activo === true
+        ? 'Registro verificado en ' + datos.dominio
+        : datos.error || 'El servidor no confirmó el registro de Barra.');
     };
-    void sincronizarSuscripcion().catch(() => undefined);
+    void sincronizarSuscripcion().catch(() => {
+      if (vigente) setPushMensaje('No se pudo verificar el registro de Barra. Vuelve a activar los avisos.');
+    });
     return () => { vigente = false; };
   }, [token]);
 

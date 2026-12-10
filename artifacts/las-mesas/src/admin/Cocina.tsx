@@ -196,7 +196,7 @@ const Cocina: React.FC = () => {
   }, [token, cargarPedidos]);
 
   useEffect(() => {
-    if (!token || !('serviceWorker' in navigator)) return;
+    if (!token || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
     navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
       .then((registro) => registro.pushManager.getSubscription())
       .then(async (suscripcion) => {
@@ -209,9 +209,11 @@ const Cocina: React.FC = () => {
         });
         const datos = await respuesta.json();
         setPushActivo(respuesta.ok && datos.activo === true);
-        if (!respuesta.ok) setPushMensaje(datos.error || 'No se pudo confirmar el registro de avisos.');
+        setPushMensaje(respuesta.ok && datos.activo === true
+          ? 'Registro verificado en ' + datos.dominio
+          : datos.error || 'El servidor no confirmó el registro de Cocina.');
       })
-      .catch(() => undefined);
+      .catch(() => setPushMensaje('No se pudo verificar el registro de Cocina. Vuelve a activar las notificaciones.'));
   }, [token]);
 
   async function alternarSonido() {
@@ -250,6 +252,7 @@ const Cocina: React.FC = () => {
         throw new Error('Este iPad no admite notificaciones web. Actualiza iPadOS y abre Cocina desde la pantalla de inicio.');
       }
 
+      const permiso = pushActivo ? Notification.permission : await Notification.requestPermission();
       const registro = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
       await navigator.serviceWorker.ready;
       const suscripcionActual = await registro.pushManager.getSubscription();
@@ -266,7 +269,6 @@ const Cocina: React.FC = () => {
         return;
       }
       if (!pushPublicKey) throw new Error('Falta configurar la clave pública de notificaciones en el servidor.');
-      const permiso = await Notification.requestPermission();
       if (permiso !== 'granted') throw new Error('Permite las notificaciones de Cocina en los ajustes del iPad.');
       const bytesClave = clavePushABuffer(pushPublicKey);
       const claveServidor = new ArrayBuffer(bytesClave.byteLength);
@@ -281,10 +283,10 @@ const Cocina: React.FC = () => {
         body: JSON.stringify({ accion: 'registrar_push', panel: 'cocina', subscription: suscripcion.toJSON() }),
       });
       const data = await respuesta.json();
-      if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de este iPad.');
+      if (!respuesta.ok || data.activo !== true) throw new Error(data?.error || 'No se pudieron guardar los avisos de este iPad.');
       localStorage.setItem('lasmesas-cocina-push', 'activo');
       setPushActivo(true);
-      setPushMensaje('Notificaciones activadas en este dispositivo.');
+      setPushMensaje('Registro verificado en ' + data.dominio);
     } catch (error) {
       setPushMensaje(error instanceof Error ? error.message : 'No se pudieron activar los avisos push.');
     } finally {

@@ -252,7 +252,17 @@ export default async function handler(req: Req, res: Res): Promise<void> {
                last_seen = now()`,
             [endpoint, JSON.stringify(subscription), panelPush, deviceId, hostPublico(req)],
           );
-          responder(res, { ok: true, activo: true });
+          const dominio = hostPublico(req);
+          const registro = await pool.query(
+            'select 1 from public.cocina_push_subscriptions where endpoint = $1 and device_id = $2 and origen_host = $3 and $4 = any(paneles)',
+            [endpoint, deviceId, dominio, panelPush],
+          );
+          if (!registro.rows.length) {
+            responder(res, { error: 'No se pudo verificar el registro de este dispositivo.' }, 503);
+            return;
+          }
+          g.console?.info?.('[push] registro confirmado', { panel: panelPush, dominio });
+          responder(res, { ok: true, activo: true, dominio });
         } else {
           await pool.query(
             `update public.cocina_push_subscriptions
