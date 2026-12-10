@@ -8,8 +8,8 @@ if(!env)throw Error('Use an isolated PGlite database for this test');
 const {PGlite}=await import(pathToFileURL(env).href);
 const db=new PGlite();
 await db.exec(`create table public.pedidos(id integer,estado text,productos jsonb,tipo_entrega text,mesa_id int);
-create table public.products(id integer,category_id integer);
-insert into public.products values(1,2),(2,10);
+create table public.products(id integer,name text,category_id integer);
+insert into public.products values(1,'Pollo con salsa de cerveza',2),(2,'Rioja de la casa',null);
 insert into pedidos values
 (1,'paid','[{"id":"1","name":"Pizza"},{"id":"2","name":"Bebida de la casa"}]','recogida',null),
 (2,'paid','[{"id":"1","name":"Pollo con salsa de cerveza"}]','domicilio',null),
@@ -17,7 +17,8 @@ insert into pedidos values
 (4,'pendiente','[{"id":"2","name":"Refresco"}]','recogida',null);`);
 await prepararPartes(db);
 let sql=await db.query('select * from public.pedidos order by id');
-const [mix,comida,bebida]=await repartirPedidos(db,sql.rows);
+const leerCategorias=async()=>new Map([['rioja de la casa','vinos'],['pollo con salsa de cerveza','comida']]);
+const [mix,comida,bebida]=await repartirPedidos(db,sql.rows,leerCategorias);
 assert.deepEqual(mix.productos.map((x:any)=>x.estacion),['cocina','barra']);
 assert.equal(comida.requiereBarra,false);
 assert.equal(bebida.requiereCocina,false);
@@ -31,7 +32,7 @@ assert.ok(barraSql);
 assert.equal((await db.query(barraSql,[4])).rows.length,0);
 assert.equal((await db.query(barraSql,[1])).rows.length,1);
 sql=await db.query('select * from public.pedidos where id=1');
-const [listo]=await repartirPedidos(db,sql.rows);
+const [listo]=await repartirPedidos(db,sql.rows,leerCategorias);
 assert.equal(listo.estado_cocina,'pendiente');
 assert.equal(listo.estado,'paid');
 assert.equal(estadoPedido({...listo,estadoCocina:'listo'}),'listo');
