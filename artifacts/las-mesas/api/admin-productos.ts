@@ -1,3 +1,4 @@
+import { hostPublico } from './_admin-auth.js';
 // API del panel de inventario (/admin/inventario).
 //
 //   GET   -> lista de productos con su disponibilidad
@@ -249,7 +250,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
                  else array_append(push_actual.paneles, $3) end,
                device_id = excluded.device_id, origen_host = excluded.origen_host,
                last_seen = now()`,
-            [endpoint, JSON.stringify(subscription), panelPush, deviceId, (req.headers as Record<string, string | undefined>)?.host ?? null],
+            [endpoint, JSON.stringify(subscription), panelPush, deviceId, hostPublico(req)],
           );
           responder(res, { ok: true, activo: true });
         } else {

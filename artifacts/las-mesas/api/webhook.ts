@@ -1,3 +1,4 @@
+import { hostPublico } from './_admin-auth.js';
 // Webhook de Stripe: recibe checkout.session.completed, actualiza el pedido en
 // la tabla `pedidos` de Supabase y reenvía el pedido a n8n con el formato
 // plano que usa el flujo de notificaciones.
@@ -615,7 +616,7 @@ async function notificarComanda(req: Req, res: Res): Promise<void> {
       return;
     }
 
-        const host = (req.headers as Record<string, string | undefined>)?.host;
+        const host = hostPublico(req);
     if (!host) {
       res.status(400).json({ error: 'Falta el host del Preview.' });
       return;

@@ -199,7 +199,18 @@ const Cocina: React.FC = () => {
     if (!token || !('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
       .then((registro) => registro.pushManager.getSubscription())
-      .then((suscripcion) => { if (suscripcion) setPushActivo(true); })
+      .then(async (suscripcion) => {
+        if (!suscripcion || Notification.permission !== 'granted') return;
+        if (localStorage.getItem('lasmesas-cocina-push') === 'inactivo') return;
+        const respuesta = await fetch('/api/admin-productos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ accion: 'registrar_push', panel: 'cocina', subscription: suscripcion.toJSON() }),
+        });
+        const datos = await respuesta.json();
+        setPushActivo(respuesta.ok && datos.activo === true);
+        if (!respuesta.ok) setPushMensaje(datos.error || 'No se pudo confirmar el registro de avisos.');
+      })
       .catch(() => undefined);
   }, [token]);
 
@@ -243,6 +254,7 @@ const Cocina: React.FC = () => {
       await navigator.serviceWorker.ready;
       const suscripcionActual = await registro.pushManager.getSubscription();
       if (suscripcionActual && pushActivo) {
+        localStorage.setItem('lasmesas-cocina-push', 'inactivo');
         const jsonActual = suscripcionActual.toJSON();
         await fetch('/api/admin-productos', {
           method: 'POST',
@@ -270,6 +282,7 @@ const Cocina: React.FC = () => {
       });
       const data = await respuesta.json();
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de este iPad.');
+      localStorage.setItem('lasmesas-cocina-push', 'activo');
       setPushActivo(true);
       setPushMensaje('Notificaciones activadas en este dispositivo.');
     } catch (error) {

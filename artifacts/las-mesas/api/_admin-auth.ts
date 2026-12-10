@@ -39,9 +39,13 @@ function header(req: any, name: string): string {
 }
 
 /** Rejects state-changing browser calls unless the Origin matches this host. */
+export function hostPublico(req: any): string {
+  return (header(req, 'x-forwarded-host').split(',')[0].trim() || header(req, 'host')).trim().toLowerCase();
+}
+
 export function origenDelMismoSitio(req: any): boolean {
   const origin = header(req, 'origin');
-  const host = header(req, 'x-forwarded-host').split(',')[0].trim() || header(req, 'host');
+  const host = hostPublico(req);
   if (!origin || !host) return false;
   try { return new URL(origin).host.toLowerCase() === host.toLowerCase(); } catch { return false; }
 }
