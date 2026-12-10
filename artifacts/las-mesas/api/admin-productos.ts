@@ -1,5 +1,5 @@
 import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
-import { accionCocina, finalizado, tipoPedido } from '../src/lib/pedido-operativo.js';
+import { accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
 // API del panel de inventario (/admin/inventario).
 //
 //   GET   -> lista de productos con su disponibilidad

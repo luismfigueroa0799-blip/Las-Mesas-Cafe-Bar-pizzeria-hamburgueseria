@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { prepararPartes,repartirPedidos } from '../api/_pedido-partes.js';
-import { accionCocina,estadoPedido,etiquetaEstado,etiquetaTipo,tipoPedido } from '../src/lib/pedido-operativo.js';
+import { accionCocina,estadoPedido,etiquetaEstado,etiquetaTipo,tipoPedido } from '../api/_pedido-operativo.js';
 const env=process.env.PGLITE_ENTRY;
 if(!env)throw Error('Use an isolated PGlite database for this test');
 const {PGlite}=await import(pathToFileURL(env).href);

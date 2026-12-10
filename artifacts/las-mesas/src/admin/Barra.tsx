@@ -1,4 +1,4 @@
-import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido, type TipoPedido } from '@/lib/pedido-operativo';
+import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido, type TipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
