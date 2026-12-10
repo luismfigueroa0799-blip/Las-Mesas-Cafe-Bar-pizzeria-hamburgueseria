@@ -1,9 +1,11 @@
+import Login from './Login';
 import { useEffect, useState } from 'react';
 import './repartidor.css';
 
 type Pedido = { codigo: string; direccion: string | null; estado: 'en_reparto' | 'entregado' };
 
 export default function Repartidor() {
+  const [autorizado, setAutorizado] = useState<boolean | null>(null);
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -31,12 +33,29 @@ export default function Repartidor() {
 
   useEffect(() => {
     const control = new AbortController();
+    fetch('/api/admin-login?panel=repartidor', { cache: 'no-store', signal: control.signal })
+      .then(async respuesta => {
+        if (respuesta.status === 403 || respuesta.status === 401) { setAutorizado(false); return; }
+        if (!respuesta.ok || !(await respuesta.json()).device_authorized) throw new Error('No se pudo verificar el acceso.');
+        setAutorizado(true);
+      })
+      .catch(fallo => { if (!control.signal.aborted) setError(fallo.message); });
+    return () => control.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!autorizado || !permiso) return;
+    const control = new AbortController();
     void actualizar('ver', control.signal);
     return () => control.abort();
-  }, [permiso]);
+  }, [autorizado, permiso]);
+
+  if (autorizado === false) return <Login destino="/admin/repartidor" />;
 
   return <main className="repartidor">
     <header><span>Las Mesas Café Bar</span><h1>Repartidor</h1></header>
+    {autorizado === null && !error && <p role="status">Comprobando acceso…</p>}
+    {autorizado && !permiso && <p>Abre el enlace del pedido que te entregue Barra.</p>}
     {error && <p role="alert">{error}</p>}
     {ocupado && <p role="status">Actualizando pedido…</p>}
     {pedido && <article>

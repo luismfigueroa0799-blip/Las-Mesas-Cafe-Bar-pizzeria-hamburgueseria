@@ -2,10 +2,10 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 type Global = Record<string, any>;
 const g = globalThis as unknown as Global;
-export type PanelStaff = 'barra' | 'cocina' | 'camarero';
-export const esPanelStaff = (x: unknown): x is PanelStaff => x === 'barra' || x === 'cocina' || x === 'camarero';
-const dispositivosDe = (p: PanelStaff) => p === 'camarero' ? 'public.camarero_devices' : 'public.staff_panel_devices';
-const codigosDe = (p: PanelStaff) => p === 'camarero' ? 'public.camarero_pair_codes' : 'public.staff_panel_pair_codes';
+export type PanelStaff = 'barra' | 'cocina' | 'camarero' | 'repartidor';
+export const esPanelStaff = (x: unknown): x is PanelStaff => x === 'barra' || x === 'cocina' || x === 'camarero' || x === 'repartidor';
+const dispositivosDe = (p: PanelStaff) => p === 'camarero' ? 'public.camarero_devices' : p === 'repartidor' ? 'public.repartidor_devices' : 'public.staff_panel_devices';
+const codigosDe = (p: PanelStaff) => p === 'camarero' ? 'public.camarero_pair_codes' : p === 'repartidor' ? 'public.repartidor_pair_codes' : 'public.staff_panel_pair_codes';
 
 function env(): Record<string, string | undefined> { return (g.process?.env ?? {}) as Record<string, string | undefined>; }
 function seguro(): boolean { return env().VERCEL === '1' || env().NODE_ENV === 'production'; }
@@ -120,7 +120,18 @@ export async function prepararTablasCamarero(): Promise<void> {
   }
   return camareroPreparado;
 }
-const prepararPanel = (p: PanelStaff) => p === 'camarero' ? prepararTablasCamarero() : prepararTablas();
+let repartidorPreparado: Promise<void> | null = null;
+async function prepararRepartidor(): Promise<void> {
+  await prepararTablas();
+  repartidorPreparado ??= (async () => {
+    const db = await base();
+    await db.query('create table if not exists public.repartidor_devices (like public.staff_panel_devices including defaults including indexes)');
+    await db.query('create table if not exists public.repartidor_pair_codes (like public.staff_panel_pair_codes including defaults including indexes)');
+  })().catch(error => { repartidorPreparado = null; throw error; });
+  return repartidorPreparado;
+}
+
+const prepararPanel = (p: PanelStaff) => p === 'camarero' ? prepararTablasCamarero() : p === 'repartidor' ? prepararRepartidor() : prepararTablas();
 export async function baseCamarero() { await prepararTablasCamarero(); return base(); }
 
 export async function autorizarDispositivo(req: any, panel: PanelStaff): Promise<boolean> {
@@ -187,7 +198,9 @@ export async function listarDispositivos(): Promise<Array<Record<string, unknown
   await prepararTablasCamarero();
   const camareros = await db.query(`select device_id as id, panel, device_name as name, created_at, last_seen
      from public.camarero_devices where revoked_at is null order by device_name`);
-  return [...(result.rows ?? []), ...(camareros.rows ?? [])];
+  await prepararRepartidor();
+  const repartidores = await db.query('select device_id as id, panel, device_name as name, created_at, last_seen from public.repartidor_devices where revoked_at is null order by device_name');
+  return [...result.rows, ...camareros.rows, ...repartidores.rows];
 }
 
 export async function revocarDispositivo(deviceId: string): Promise<boolean> {
@@ -222,5 +235,8 @@ export async function revocarDispositivo(deviceId: string): Promise<boolean> {
   await prepararTablasCamarero();
   const camarero = await db.query(`update public.camarero_devices set revoked_at=now()
     where device_id=$1 and revoked_at is null returning device_id`, [deviceId]);
-  return Boolean(camarero.rows?.length);
+  if (camarero.rows?.length) return true;
+  await prepararRepartidor();
+  const repartidor = await db.query('update public.repartidor_devices set revoked_at=now() where device_id=$1 and revoked_at is null returning device_id', [deviceId]);
+  return Boolean(repartidor.rows.length);
 }

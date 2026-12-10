@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, LoaderCircle, ShieldCheck, Smartphone, X } from 'lucide-react';
 
-type Dispositivo = { id: string; panel: 'barra' | 'cocina' | 'camarero'; name: string; created_at: string; last_seen: string | null };
-const etiquetaPanel = (panel: string) => panel === 'barra' ? 'Barra' : panel === 'camarero' ? 'Camarero' : 'Cocina';
+type Dispositivo = { id: string; panel: 'barra' | 'cocina' | 'camarero' | 'repartidor'; name: string; created_at: string; last_seen: string | null };
+const etiquetaPanel = (panel: string) => panel === 'barra' ? 'Barra' : panel === 'repartidor' ? 'Repartidor' : panel === 'camarero' ? 'Camarero' : 'Cocina';
 
 export default function DispositivosAutorizados({ abierto, cerrar }: { abierto: boolean; cerrar: () => void }) {
   const [dispositivos, setDispositivos] = useState<Dispositivo[]>([]);
-  const [panel, setPanel] = useState<'cocina' | 'barra' | 'camarero'>('cocina');
+  const [panel, setPanel] = useState<'cocina' | 'barra' | 'camarero' | 'repartidor'>('cocina');
   const [nombre, setNombre] = useState('Tablet Cocina');
   const [emision, setEmision] = useState<{ codigo: string; panel: Dispositivo['panel'] } | null>(null);
   const codigo = emision?.panel === panel ? emision.codigo : '';
@@ -37,7 +37,7 @@ export default function DispositivosAutorizados({ abierto, cerrar }: { abierto: 
   useEffect(() => {
     if (abierto) { setEmision(null); setCopiado(false); setCopiaFallida(false); void cargarDispositivos(); }
   }, [abierto]);
-  useEffect(() => { setNombre(panel === 'barra' ? 'Tablet Barra' : panel === 'camarero' ? 'Móvil Camarero' : 'Tablet Cocina'); }, [panel]);
+  useEffect(() => { setNombre(panel === 'barra' ? 'Tablet Barra' : panel === 'repartidor' ? 'Móvil Repartidor' : panel === 'camarero' ? 'Móvil Camarero' : 'Tablet Cocina'); }, [panel]);
   useEffect(() => {
     if (!abierto) return;
     const cerrarEsc = (event: KeyboardEvent) => { if (event.key === 'Escape') cerrar(); };
@@ -110,11 +110,11 @@ export default function DispositivosAutorizados({ abierto, cerrar }: { abierto: 
         <div className="admin-modal-cuerpo dispositivos-cuerpo">
           <p className="dispositivos-explicacion">Autoriza únicamente los dispositivos del local. Cada código sirve una vez, caduca en 10 minutos y solo funciona para el panel seleccionado.</p>
           <form className="dispositivos-form" onSubmit={(event) => void generarCodigo(event)}>
-            <label className="admin-field"><span>Panel</span><select value={panel} disabled={cargando} onChange={(event) => { setEmision(null); setCopiado(false); setCopiaFallida(false); setError(''); setPanel(event.target.value as Dispositivo['panel']); }}><option value="cocina">Cocina</option><option value="barra">Barra</option><option value="camarero">Camarero</option></select></label>
+            <label className="admin-field"><span>Panel</span><select value={panel} disabled={cargando} onChange={(event) => { setEmision(null); setCopiado(false); setCopiaFallida(false); setError(''); setPanel(event.target.value as Dispositivo['panel']); }}><option value="cocina">Cocina</option><option value="barra">Barra</option><option value="camarero">Camarero</option><option value="repartidor">Repartidor</option></select></label>
             <label className="admin-field"><span>Nombre del dispositivo</span><input value={nombre} onChange={(event) => setNombre(event.target.value)} maxLength={60} required placeholder="Ej. iPad Cocina" /></label>
             <button className="admin-boton" type="submit" disabled={cargando || !nombre.trim()}>{cargando ? 'Preparando…' : 'Generar código de vinculación'}</button>
           </form>
-          {codigo && <div className="dispositivos-codigo" role="status"><small>Código para {etiquetaPanel(panel)}</small><strong>{codigo}</strong><button type="button" onClick={() => void copiarCodigo()}>{copiado ? <Check size={15} /> : <Copy size={15} />}{copiado ? 'Copiado' : 'Copiar'}</button>{copiaFallida && <input aria-label="Código para copiar manualmente" readOnly value={codigo} onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} />}<small>{copiaFallida ? 'No se pudo copiar automáticamente. Selecciona el código y cópialo manualmente.' : copiado ? 'Código copiado al portapapeles.' : `En ese dispositivo abre ${panel === 'camarero' ? '/camarero' : '/admin/vincular?panel=' + panel} e introduce el código. Caduca en 10 minutos y solo se puede usar una vez.`}</small><a className="admin-boton admin-boton-claro" href={panel === 'camarero' ? '/camarero' : '/admin/vincular?panel=' + panel} target="_blank" rel="noreferrer">Abrir {etiquetaPanel(panel)}</a></div>}
+          {codigo && <div className="dispositivos-codigo" role="status"><small>Código para {etiquetaPanel(panel)}</small><strong>{codigo}</strong><button type="button" onClick={() => void copiarCodigo()}>{copiado ? <Check size={15} /> : <Copy size={15} />}{copiado ? 'Copiado' : 'Copiar'}</button>{copiaFallida && <input aria-label="Código para copiar manualmente" readOnly value={codigo} onFocus={(event) => event.currentTarget.select()} onClick={(event) => event.currentTarget.select()} />}<small>{copiaFallida ? 'No se pudo copiar automáticamente. Selecciona el código y cópialo manualmente.' : copiado ? 'Código copiado al portapapeles.' : `En ese dispositivo abre ${panel === 'repartidor' ? '/admin/repartidor' : panel === 'camarero' ? '/camarero' : '/admin/vincular?panel=' + panel} e introduce el código. Caduca en 10 minutos y solo se puede usar una vez.`}</small><a className="admin-boton admin-boton-claro" href={panel === 'repartidor' ? '/admin/repartidor' : panel === 'camarero' ? '/camarero' : '/admin/vincular?panel=' + panel} target="_blank" rel="noreferrer">Abrir {etiquetaPanel(panel)}</a></div>}
           {error && <p className="admin-error" role="alert">{error}</p>}
           <div className="dispositivos-lista-cabecera"><h3>Tablets activas</h3><button type="button" className="admin-boton admin-boton-claro" onClick={() => void cargarDispositivos()} disabled={cargando}>{cargando ? <LoaderCircle size={15} className="animate-spin" /> : 'Actualizar'}</button></div>
           {cargando && dispositivos.length === 0 ? <p className="dispositivos-vacio">Cargando dispositivos…</p> : dispositivos.length === 0 ? <p className="dispositivos-vacio">Todavía no hay tablets autorizadas.</p> : <ul className="dispositivos-lista">{dispositivos.map((device) => <li key={device.id}><Smartphone size={18} /><div><strong>{device.name}</strong><span>{etiquetaPanel(device.panel)} · Autorizada {new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium' }).format(new Date(device.created_at))}{device.last_seen ? ` · Último acceso ${new Intl.DateTimeFormat('es-ES', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(device.last_seen))}` : ''}</span></div><button type="button" className="admin-boton-peligro" disabled={cargando} onClick={() => void revocar(device)}>Revocar</button></li>)}</ul>}

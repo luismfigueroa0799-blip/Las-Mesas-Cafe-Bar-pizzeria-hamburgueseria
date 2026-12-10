@@ -77,7 +77,8 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
 
   const sinApi = sitioSinApi();
   const accesoCamarero = destino === '/camarero';
-  const accesoAdmin = !accesoCamarero && destino !== '/admin/cocina' && destino !== '/admin/barra';
+  const accesoRepartidor = destino === '/admin/repartidor';
+  const accesoAdmin = !accesoRepartidor && !accesoCamarero && destino !== '/admin/cocina' && destino !== '/admin/barra';
 
   useEffect(() => {
     if (esperaReenvio <= 0) return;
@@ -115,7 +116,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
     setDetalle('');
 
     try {
-      const panel = accesoCamarero ? 'camarero' : destino === '/admin/cocina' ? 'cocina' : destino === '/admin/barra' ? 'barra' : 'admin';
+      const panel = accesoRepartidor ? 'repartidor' : accesoCamarero ? 'camarero' : destino === '/admin/cocina' ? 'cocina' : destino === '/admin/barra' ? 'barra' : 'admin';
       const action = accesoAdmin
         ? codigoEnviado ? 'verify_admin_email_code' : 'begin_admin_email_code'
         : 'vincular_dispositivo';
@@ -157,7 +158,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
       }
 
       if (!accesoCamarero) guardarToken('cookie-session');
-      window.location.assign(destino);
+      window.location.assign(destino + (accesoRepartidor ? window.location.hash : ''));
     } catch (error) {
       setError('No se pudo iniciar sesión');
       setDetalle(
@@ -190,7 +191,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
         <h1>{accesoCamarero ? 'Camarero' : accesoAdmin ? 'Iniciar sesión' : 'Autorizar dispositivo'}</h1>
         <p className="admin-sub">{accesoAdmin
           ? 'Escribe tu correo y contraseña. Después te enviaremos un código para confirmar el acceso.'
-          : `Este panel solo se abre en dispositivos autorizados. Pide a Administración el código temporal de ${accesoCamarero ? 'Camarero' : destino === '/admin/barra' ? 'Barra' : 'Cocina'} para vincular este dispositivo.`}</p>
+          : `Este panel solo se abre en dispositivos autorizados. Pide a Administración el código temporal de ${accesoRepartidor ? 'Repartidor' : accesoCamarero ? 'Camarero' : destino === '/admin/barra' ? 'Barra' : 'Cocina'} para vincular este dispositivo.`}</p>
 
         {accesoCamarero && <InstalarPanel panel="camarero" className="admin-boton admin-boton-claro" />}
         {aviso && <p className="admin-error" role="status">{aviso}</p>}

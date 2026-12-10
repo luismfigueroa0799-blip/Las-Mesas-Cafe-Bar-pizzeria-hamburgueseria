@@ -120,6 +120,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   }
   const cuerpo = metodo === 'POST' ? leerCuerpo(req) : {};
   if (req.query?.vista === 'repartidor') {
+    if (!await autorizarDispositivo(req, 'repartidor')) {
+      responder(res, { error: 'Autoriza este móvil con un código de repartidor.' }, 403);
+      return;
+    }
     const permiso = String(cuerpo.permiso ?? '');
     const accion = cuerpo.accion;
     if (metodo !== 'POST' || !/^[a-f0-9]{64}$/.test(permiso) || (accion !== 'ver' && accion !== 'entregar')) {
