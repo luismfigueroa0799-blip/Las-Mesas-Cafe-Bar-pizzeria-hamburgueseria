@@ -1,3 +1,4 @@
+import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, Check, ChefHat, Clock3, LogOut, PackageCheck, RefreshCw, Truck, UtensilsCrossed, X } from 'lucide-react';
@@ -201,11 +202,14 @@ const Cocina: React.FC = () => {
   }, [token, cargarPedidos]);
 
   useEffect(() => {
-    if (!token || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
-      .then((registro) => registro.pushManager.getSubscription())
-      .then((suscripcion) => { if (suscripcion) setPushActivo(true); })
-      .catch(() => undefined);
+    if (!token) return;
+    const controller = new AbortController();
+    setPushCargando(true);
+    void sincronizarAvisosPanel('cocina', false, controller.signal)
+      .then((activo) => { if (!controller.signal.aborted) setPushActivo(activo); })
+      .catch(() => { if (!controller.signal.aborted) setPushMensaje('No se pudo verificar el aviso de Cocina. Vuelve a abrir el panel o actívalo de nuevo.'); })
+      .finally(() => { if (!controller.signal.aborted) setPushCargando(false); });
+    return () => controller.abort();
   }, [token]);
 
   async function alternarSonido() {
@@ -254,11 +258,12 @@ const Cocina: React.FC = () => {
       const suscripcionActual = await registro.pushManager.getSubscription();
       if (suscripcionActual && pushActivo) {
         const jsonActual = suscripcionActual.toJSON();
-        await fetch('/api/admin-productos', {
+        const respuesta = await fetch('/api/admin-productos', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ accion: 'eliminar_push', panel: 'cocina', subscription: jsonActual }),
         });
+        if (!respuesta.ok) throw new Error('No se pudieron desactivar los avisos de Cocina.');
         setPushActivo(false);
         setPushMensaje('Avisos de pedidos desactivados en este iPad.');
         return;
@@ -350,7 +355,7 @@ const Cocina: React.FC = () => {
             {sonidoActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{sonidoActivo ? 'Avisos activos' : 'Activar avisos'}</span>
           </button>
           <button type="button" className={pushActivo ? 'sonido-activo' : ''} onClick={() => void alternarPush()} disabled={pushCargando} aria-pressed={pushActivo} aria-label={pushActivo ? 'Desactivar suscripción de avisos push' : 'Preparar avisos push'}>
-            {pushActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{pushCargando ? 'Configurando…' : pushActivo ? 'Suscripción guardada' : 'Preparar avisos push'}</span>
+            {pushActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{pushCargando ? 'Configurando…' : pushActivo ? 'Avisos con la app cerrada: activos' : 'Preparar avisos push'}</span>
           </button>
           <button type="button" onClick={() => void cargarPedidos()} disabled={cargando} aria-label="Actualizar pedidos">
             <RefreshCw size={16} className={cargando ? 'cocina-spin' : ''} /> <span>Actualizar</span>

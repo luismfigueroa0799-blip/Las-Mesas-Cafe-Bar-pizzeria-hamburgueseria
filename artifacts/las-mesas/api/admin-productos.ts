@@ -10,6 +10,7 @@
 // Los productos viven en NEON, en la tabla `products`
 // (id, name, description, price, image_url, is_available, category_id).
 import { origenDelMismoSitio, puedeEntrar, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
+import { estadoAvisoDePanel } from './_aviso-comanda.js';
 import { operarComandas } from './_comandas.js';
 import { autorizarDispositivo, idDispositivoAutorizado } from './_staff-devices.js';
 
@@ -122,7 +123,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   let rol = rolDeUsuario(usuario);
   let panelSolicitado: 'barra' | 'cocina' | null = null;
   if (metodo === 'GET' && (vistaPedidos === 'barra' || vistaPedidos === 'cocina')) panelSolicitado = vistaPedidos;
-  if (metodo === 'POST' && (accion === 'registrar_push' || accion === 'eliminar_push')) {
+  if (metodo === 'POST' && (accion === 'registrar_push' || accion === 'eliminar_push' || accion === 'comprobar_push')) {
     const panelPush = String(cuerpo.panel ?? '').toLowerCase();
     if (panelPush === 'barra' || panelPush === 'cocina') panelSolicitado = panelPush;
   }
@@ -203,7 +204,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   if (req?.method === 'POST') {
     const body = leerCuerpo(req);
     const accion = String(body.accion ?? '').toLowerCase();
-    if (accion === 'registrar_push' || accion === 'eliminar_push') {
+    if (accion === 'registrar_push' || accion === 'eliminar_push' || accion === 'comprobar_push') {
       const panelPush = String(body.panel ?? '').toLowerCase();
       if ((panelPush !== 'barra' && panelPush !== 'cocina') || !puedeEntrar(rol, panelPush)) {
         responder(res, { error: 'Esta cuenta no puede gestionar los avisos de ese panel' }, 403);
@@ -223,6 +224,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         return;
       }
       try {
+        if (accion === 'comprobar_push') {
+          const estado = await estadoAvisoDePanel(pool, endpoint, subscription?.keys, panelPush, deviceId);
+          responder(res, estado);
+          return;
+        }
         await pool.query(`create table if not exists public.cocina_push_subscriptions (
           endpoint text primary key,
           subscription jsonb not null,
