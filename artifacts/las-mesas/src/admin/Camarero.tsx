@@ -56,6 +56,16 @@ function useComandas(panel:Panel){
 function Ronda({row,panel,onAction,busy}: {row:Comanda;panel:Panel;onAction:(r:Comanda)=>void;busy:boolean}){
   const propia=panel==='cocina'?row.cocina_listo:row.barra_listo;
   const esEstacion=panel==='cocina'||panel==='barra';
+  if (esEstacion) {
+    const minutos = Math.max(0, Math.floor((Date.now() - new Date(row.creada_en).getTime()) / 60_000));
+    return <article className={`cm-ronda cm-estacion ${propia === false && minutos >= 10 ? 'cm-espera' : ''}`}>
+      <header><strong>{mesaLabel(row.mesa)}</strong><span>{minutos ? `Hace ${minutos} min` : 'Ahora'} · {fecha.format(new Date(row.creada_en))}</span></header>
+      <ul>{row.lineas.map((x,i) => <li key={i}><b>{x.cantidad} ×</b> {x.nombre}</li>)}</ul>
+      {propia === false
+        ? <button type="button" className="cm-primary" disabled={busy} onClick={() => onAction(row)}>{panel === 'barra' ? 'Bebidas listas' : 'Comida lista'}</button>
+        : <p>{row.servida_en ? 'Servida' : 'Para recoger'}</p>}
+    </article>;
+  }
   return <article className="cm-ronda">
     <strong>{mesaLabel(row.mesa)} · {fecha.format(new Date(row.creada_en))}</strong>
     <p>{row.servida_en?'Servida':esEstacion?(propia?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
@@ -73,6 +83,7 @@ export function ComandasPanel({panel, independiente=false, oculto=false, vistaDi
   const {rows,error,cargando,refresh}=useComandas(panel);
   const [busy,setBusy]=useState(false),[aviso,setAviso]=useState('');
   const [nueva,setNueva]=useState('');
+  const [cola,setCola]=useState<'pendientes'|'recoger'|'servidas'>('pendientes');
   const vistas=useRef<Set<string>|null>(null);
   const temporizador=useRef<number|null>(null);
   const seccion=useRef<HTMLElement|null>(null);
@@ -107,6 +118,11 @@ export function ComandasPanel({panel, independiente=false, oculto=false, vistaDi
   const visibles=vistaDia?rows.filter(r=>(diaOperativo(new Date(r.creada_en))===hoy)===(vistaDia==='hoy')):rows;
   const pendientes = panel === 'admin' ? visibles.filter(r=>!r.servida_en).length
     : visibles.filter(r=>panel==='barra'?r.barra_listo===false:r.cocina_listo===false).length;
+  const mostradas = panel === 'admin' ? visibles : visibles.filter(r => {
+    const estado = panel === 'barra' ? r.barra_listo : r.cocina_listo;
+    return cola === 'servidas' ? Boolean(r.servida_en)
+      : !r.servida_en && estado === (cola === 'recoger');
+  }).sort((a,b) => Date.parse(a.creada_en) - Date.parse(b.creada_en));
   return <div hidden={oculto}><section ref={seccion} id="comandas-camarero" className={`cm-panel ${independiente?'cm-pagina':''}`} aria-label="Comandas de camarero">
     {independiente&&<a href="/admin/inventario">Volver a Administración</a>}
     <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>{panel==='admin'?'Comandas de camarero':'Mesas · Comandas de camarero'}</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : pendientes ? <strong>{pendientes} {pendientes===1?'pendiente':'pendientes'}</strong> : 'Sin comandas pendientes'}</p></div>
@@ -114,8 +130,12 @@ export function ComandasPanel({panel, independiente=false, oculto=false, vistaDi
     {panel==='admin'&&<div className="cm-mesas">{mesas.map(n=><div className="cm-mesa" key={n}><strong>{mesaLabel(n)}</strong><small>{moneda(rows.filter(x=>x.mesa===n).reduce((a,r)=>a+r.total_cent,0))}</small></div>)}</div>}
     {panel!=='admin'&&<div role="status" aria-live="polite">{nueva&&<p className="cm-aviso">{nueva}</p>}</div>}
     {(error||aviso)&&<p role="status" className="cm-error">{aviso||error}</p>}
-    {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>No hay comandas de camarero en esta jornada.</p>:
-      <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} />)}</div>}
+    {panel !== 'admin' && <div className="cm-cola" role="group" aria-label="Estado de las comandas">
+      {([['pendientes','Pendientes'],['recoger','Para recoger'],['servidas','Servidas']] as const).map(([valor, etiqueta]) =>
+        <button key={valor} type="button" className="cm-alt" aria-pressed={cola === valor} onClick={() => setCola(valor)}>{etiqueta}</button>)}
+    </div>}
+    {cargando?<p>Cargando comandas…</p>:!mostradas.length&&!error?<p>No hay comandas en esta vista.</p>:
+      <div className="cm-rondas">{mostradas.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} />)}</div>}
   </section></div>;
 }
 function AvisosRecogida(){
