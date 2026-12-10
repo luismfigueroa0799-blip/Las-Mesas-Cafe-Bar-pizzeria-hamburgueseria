@@ -1,7 +1,7 @@
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
 import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
-import { sincronizarAvisosPanel } from './avisos-panel';
+import { guardarPreferenciaAvisos, useRecuperarAvisos } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -118,7 +118,6 @@ const Barra: React.FC = () => {
         if (respuesta.status === 403) {
           setPedidos([]);
           setPushActivo(false);
-          localStorage.setItem('lasmesas-barra-push', 'inactivo');
           borrarToken();
           setToken('');
         }
@@ -147,6 +146,7 @@ const Barra: React.FC = () => {
   }
 
   async function alternarAvisosPush() {
+    registroPush.comenzar();
     setPushCargando(true);
     setPushMensaje('');
     try {
@@ -175,7 +175,7 @@ const Barra: React.FC = () => {
           });
           if (!respuesta.ok) throw new Error('No se pudo desactivar el aviso de Barra.');
         }
-        localStorage.setItem('lasmesas-barra-push', 'inactivo');
+        guardarPreferenciaAvisos('barra',false);
         setPushActivo(false);
         setPushMensaje('Avisos de Barra desactivados en esta tablet.');
         return;
@@ -192,12 +192,13 @@ const Barra: React.FC = () => {
       });
       const data = await respuesta.json();
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de esta tablet.');
-      localStorage.setItem('lasmesas-barra-push', 'activo');
+      guardarPreferenciaAvisos('barra',true);
       setPushActivo(true);
       setPushMensaje('Avisos activados para pedidos pagados y comandas nuevas de Barra.');
     } catch (fallo) {
       setPushMensaje(fallo instanceof Error ? fallo.message : 'No se pudieron activar los avisos push.');
     } finally {
+      registroPush.terminar();
       setPushCargando(false);
     }
   }
@@ -216,17 +217,7 @@ const Barra: React.FC = () => {
     };
   }, [token, cargarPedidos]);
 
-  useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
-    setPushCargando(true);
-    const conservar = localStorage.getItem('lasmesas-barra-push') === 'activo';
-    void sincronizarAvisosPanel('barra', conservar, controller.signal)
-      .then((activo) => { if (!controller.signal.aborted) setPushActivo(activo); })
-      .catch(() => { if (!controller.signal.aborted) setPushMensaje('No se pudo verificar el aviso de Barra. Vuelve a abrir el panel o actívalo de nuevo.'); })
-      .finally(() => { if (!controller.signal.aborted) setPushCargando(false); });
-    return () => controller.abort();
-  }, [token]);
+  const registroPush = useRecuperarAvisos('barra',token,pushPublicKey,setPushActivo,setPushMensaje);
 
   function salir() {
     borrarToken();

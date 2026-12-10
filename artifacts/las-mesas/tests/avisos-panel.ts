@@ -8,6 +8,16 @@ const permiso={permission:'granted'};
 g.window={PushManager:true,Notification:permiso};
 g.Notification=permiso;
 Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>({pushManager:{getSubscription:async()=>({toJSON:()=>({endpoint:'https://test.invalid/device'})})}})}});
+let sinSuscripcion=false;
+let nuevas=0;
+const instalar=(navigator as any).serviceWorker.register;
+(navigator as any).serviceWorker.register=async()=>{
+  const reg=await instalar();
+  const anterior=reg.pushManager.getSubscription;
+  reg.pushManager.getSubscription=async()=>sinSuscripcion?null:anterior();
+  reg.pushManager.subscribe=async()=>{nuevas++;return anterior();};
+  return reg;
+};
 let calls:string[][]=[], estado={activo:false,reparar:false};
 g.fetch=async (_url:string,options:{body:string})=>{
   const body=JSON.parse(options.body);
@@ -22,6 +32,12 @@ assert.deepEqual(calls,[['cocina','comprobar_push'],['cocina','registrar_push']]
 estado={activo:true,reparar:false}; calls=[];
 assert.equal(await sincronizarAvisosPanel('barra'),true);
 assert.deepEqual(calls,[['barra','comprobar_push']]);
+sinSuscripcion=true; calls=[]; estado={activo:false,reparar:false};
+assert.equal(await sincronizarAvisosPanel('cocina',false,undefined,'YQ'),false);
+assert.equal(nuevas,0);
+assert.equal(await sincronizarAvisosPanel('cocina',true,undefined,'YQ'),true);
+assert.equal(nuevas,1);
+assert.deepEqual(calls,[['cocina','comprobar_push'],['cocina','registrar_push']]);
 permiso.permission='denied'; calls=[];
 assert.equal(await sincronizarAvisosPanel('barra'),false);
 assert.equal(calls.length,0);
