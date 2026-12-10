@@ -1,3 +1,4 @@
+import { tipoPedido } from './_pedido-operativo.js';
 // Webhook de Stripe: recibe checkout.session.completed, actualiza el pedido en
 // la tabla `pedidos` de Supabase y reenvía el pedido a n8n con el formato
 // plano que usa el flujo de notificaciones.
@@ -710,11 +711,19 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
   // ── 2) Actualizar el pedido: pagado, con su intent y sus datos ──
   //
+  // Prefer the explicit checkout delivery mode. Older sessions also use tipo.
+  const tipoEntrega = [
+    metadata.tipo_entrega, metadata.tipoEntrega, metadata.modo_entrega, metadata.tipo,
+    pedido?.tipo_entrega, pedido?.tipo,
+  ].map(tipoEntrega => tipoPedido({ tipoEntrega }))
+    .find(tipo => tipo !== 'sin-tipo');
+
   // En Neon (la base de datos de los pedidos) se marca como "pagado" y se
   // rellenan los datos que falten.
   if (pedidoId && /^\d+$/.test(pedidoId)) {
     const okNeon = await actualizarPedidoEnNeon(Number(pedidoId), {
       estado: 'pagado',
+      ...(tipoEntrega ? { tipo_entrega: tipoEntrega } : {}),
       cliente_nombre: nombreCliente || null,
       cliente_telefono: telefonoCliente || null,
       direccion: direccionCliente || null,
@@ -818,7 +827,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     metadata.correo ?? metadata.cliente_correo ?? detalles.email ?? objeto.customer_email ?? '',
   );
   const modoRecogida = String(metadata.modoRecogida ?? metadata.modo_recogida ?? 'recogida');
-  const esDomicilio = String(metadata.tipo ?? pedido?.tipo ?? 'domicilio') === 'domicilio';
+  const esDomicilio = tipoEntrega === 'domicilio';
 
   // Lineas en el formato antiguo ("articulos"): precio como texto con el
   // formato de la carta ("6,50 EUR").
@@ -876,8 +885,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     cliente_direccion: direccionCliente,
     cliente_correo: correoCliente,
     email: correoCliente,
-    tipo: String(metadata.tipo ?? pedido?.tipo ?? 'domicilio'),
-    modo_entrega: esDomicilio ? 'domicilio' : 'recogida',
+    tipo: tipoEntrega ?? '',
+    modo_entrega: tipoEntrega ?? '',
     mesa_id: String(metadata.mesa_id ?? metadata.mesa ?? ''),
     direccionDetalle: {
       calle: metadata.calle ?? '',

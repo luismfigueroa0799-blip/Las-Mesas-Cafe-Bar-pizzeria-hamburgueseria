@@ -3,10 +3,10 @@ export type EstadoOperativo = 'pendiente'|'confirmado'|'preparando'|'listo'|'ser
 export type PedidoOperativo = {tipoEntrega?:unknown;mesa?:unknown;estadoCocina?:string;requiereCocina:boolean;requiereBarra:boolean;barraLista:boolean};
 
 export function tipoPedido(p:{tipoEntrega?:unknown;mesa?:unknown}):TipoPedido {
-  const tipo=String(p.tipoEntrega??'').trim().toLowerCase().replace(/[- ]+/g,'_');
+  const tipo=String(p.tipoEntrega??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[-\s]+/g,'_');
   if(tipo==='mesa')return 'mesa';
-  if(['recogida','recogida_en_local','recogida_local','pickup','takeaway'].includes(tipo))return 'recogida';
-  if(['domicilio','a_domicilio','delivery'].includes(tipo))return 'domicilio';
+  if(['recogida','recogida_en_local','recogida_local','recoger_en_local','recoger','pickup','takeaway'].includes(tipo))return 'recogida';
+  if(['domicilio','a_domicilio','envio_a_domicilio','entrega_a_domicilio','delivery'].includes(tipo))return 'domicilio';
   return /^(?:mesa\s*)?0*[1-9]\d*$/i.test(String(p.mesa??'').trim())?'mesa':'sin-tipo';
 }
 export const TIPOS_PEDIDO:Record<TipoPedido,string> = {mesa:'Mesa',recogida:'Recogida en local',domicilio:'A domicilio','sin-tipo':'Tipo sin indicar'};
