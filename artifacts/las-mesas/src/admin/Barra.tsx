@@ -1,7 +1,8 @@
+import { diaOperativo } from './dia-operativo';
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
 import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
-import { guardarPreferenciaAvisos, useRecuperarAvisos } from './avisos-panel';
+import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -84,6 +85,12 @@ const Barra: React.FC = () => {
   const [token, setToken] = useState(() => leerToken());
   const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoBarra[]>([]);
+  const [vistaDia,setVistaDia]=useState<'hoy'|'anteriores'>('hoy');
+  const hoyOperativo=diaOperativo(new Date());
+  const pedidosDia=useMemo(()=>pedidos.filter(p=>{
+    const esHoy=!!p.fecha&&diaOperativo(new Date(p.fecha))===hoyOperativo;
+    return vistaDia==='hoy'?esHoy:!esHoy;
+  }),[pedidos,hoyOperativo,vistaDia]);
   const [cargando, setCargando] = useState(false);
   const [guardandoBarra,setGuardandoBarra]=useState<number|null>(null);
   const [actualizada, setActualizada] = useState<Date | null>(null);
@@ -118,6 +125,7 @@ const Barra: React.FC = () => {
         if (respuesta.status === 403) {
           setPedidos([]);
           setPushActivo(false);
+          localStorage.setItem('lasmesas-barra-push', 'inactivo');
           borrarToken();
           setToken('');
         }
@@ -146,7 +154,6 @@ const Barra: React.FC = () => {
   }
 
   async function alternarAvisosPush() {
-    registroPush.comenzar();
     setPushCargando(true);
     setPushMensaje('');
     try {
@@ -175,7 +182,7 @@ const Barra: React.FC = () => {
           });
           if (!respuesta.ok) throw new Error('No se pudo desactivar el aviso de Barra.');
         }
-        guardarPreferenciaAvisos('barra',false);
+        localStorage.setItem('lasmesas-barra-push', 'inactivo');
         setPushActivo(false);
         setPushMensaje('Avisos de Barra desactivados en esta tablet.');
         return;
@@ -192,13 +199,12 @@ const Barra: React.FC = () => {
       });
       const data = await respuesta.json();
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de esta tablet.');
-      guardarPreferenciaAvisos('barra',true);
+      localStorage.setItem('lasmesas-barra-push', 'activo');
       setPushActivo(true);
       setPushMensaje('Avisos activados para pedidos pagados y comandas nuevas de Barra.');
     } catch (fallo) {
       setPushMensaje(fallo instanceof Error ? fallo.message : 'No se pudieron activar los avisos push.');
     } finally {
-      registroPush.terminar();
       setPushCargando(false);
     }
   }
@@ -217,7 +223,17 @@ const Barra: React.FC = () => {
     };
   }, [token, cargarPedidos]);
 
-  const registroPush = useRecuperarAvisos('barra',token,pushPublicKey,setPushActivo,setPushMensaje);
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    setPushCargando(true);
+    const conservar = localStorage.getItem('lasmesas-barra-push') === 'activo';
+    void sincronizarAvisosPanel('barra', conservar, controller.signal)
+      .then((activo) => { if (!controller.signal.aborted) setPushActivo(activo); })
+      .catch(() => { if (!controller.signal.aborted) setPushMensaje('No se pudo verificar el aviso de Barra. Vuelve a abrir el panel o actívalo de nuevo.'); })
+      .finally(() => { if (!controller.signal.aborted) setPushCargando(false); });
+    return () => controller.abort();
+  }, [token]);
 
   function salir() {
     borrarToken();
@@ -239,15 +255,15 @@ const Barra: React.FC = () => {
     finally{setGuardandoBarra(null);}
   }
 
-  const filtrados = useMemo(() => pedidos.filter((pedido) => {
+  const filtrados = useMemo(() => pedidosDia.filter((pedido) => {
     const texto = busqueda.trim().toLowerCase();
     const coincideTexto = !texto || [pedido.codigo, pedido.cliente, pedido.telefono, pedido.direccion, ...pedido.productos.map((item) => item.nombre ?? item.name ?? '')]
       .some((valor) => String(valor ?? '').toLowerCase().includes(texto));
     const coincideTipo=filtroTipo==='todos'||tipoPedido(pedido)===filtroTipo;
     return coincideTexto && coincideTipo && coincideFiltroEstado(pedido, filtroEstado);
-  }), [pedidos, busqueda, filtroTipo, filtroEstado]);
+  }), [pedidosDia, busqueda, filtroTipo, filtroEstado]);
 
-  const conteoEstado = (filtro: FiltroEstadoBarra) => pedidos.filter((pedido) => coincideFiltroEstado(pedido, filtro)).length;
+  const conteoEstado = (filtro: FiltroEstadoBarra) => pedidosDia.filter((pedido) => coincideFiltroEstado(pedido, filtro)).length;
 
   const factura = pedidos.find((pedido) => pedido.id === facturaId) ?? null;
   const articulosFactura = factura ? lineasDe(factura) : [];
@@ -287,10 +303,10 @@ const Barra: React.FC = () => {
         <ProbarAviso panel="barra" onRenovar={(caducado)=>{if(caducado)renovarPush.current=true;setPushActivo(false);}} />
         {pushMensaje && <div className={`barra-push-mensaje ${pushActivo ? 'activo' : ''}`} role="status">{pushMensaje}</div>}
         <div className="barra-resumen">
-          <div><span>Comandas cargadas</span><strong>{pedidos.length}</strong></div>
-          <div><span>Mesas</span><strong>{pedidos.filter(p=>tipoPedido(p)==='mesa').length}</strong></div>
-          <div><span>Recogida en local</span><strong>{pedidos.filter(p=>tipoPedido(p)==='recogida').length}</strong></div>
-          <div><span>A domicilio</span><strong>{pedidos.filter(p=>tipoPedido(p)==='domicilio').length}</strong></div>
+          <div><span>Pedidos pagados</span><strong>{pedidosDia.length}</strong></div>
+          <div><span>Mesas</span><strong>{pedidosDia.filter(p=>tipoPedido(p)==='mesa').length}</strong></div>
+          <div><span>Recogida en local</span><strong>{pedidosDia.filter(p=>tipoPedido(p)==='recogida').length}</strong></div>
+          <div><span>A domicilio</span><strong>{pedidosDia.filter(p=>tipoPedido(p)==='domicilio').length}</strong></div>
         </div>
 
         <div className="barra-filtros">
@@ -300,8 +316,12 @@ const Barra: React.FC = () => {
           </select>
         </div>
 
-        <ComandasPanel panel="barra" oculto={!muestraComandasDeMesa(filtroTipo)} />
+        <ComandasPanel panel="barra" oculto={!muestraComandasDeMesa(filtroTipo)} vistaDia={vistaDia} />
 
+        <div className="barra-estado-filtros" role="group" aria-label="Jornada">
+          <button type="button" aria-pressed={vistaDia==='hoy'} className={vistaDia==='hoy'?'activo':''} onClick={()=>setVistaDia('hoy')}>Hoy · {hoyOperativo.slice(8)}/{hoyOperativo.slice(5,7)}</button>
+          <button type="button" aria-pressed={vistaDia==='anteriores'} className={vistaDia==='anteriores'?'activo':''} onClick={()=>setVistaDia('anteriores')}>Turnos anteriores</button>
+        </div>
         <div className="barra-estado-filtros" role="group" aria-label="Filtrar comandas por estado de preparación">
           {([['todos','Activos'],['nuevos','Nuevos'],['en-curso','En preparación'],['listos','Listos'],['finalizados','Finalizados'],['archivo','Archivo · +24 h']] as const).map(([valor, texto]) => (
             <button key={valor} type="button" className={filtroEstado === valor ? 'activo' : ''} aria-pressed={filtroEstado === valor} onClick={() => setFiltroEstado(valor)}>{texto}<span>{conteoEstado(valor)}</span></button>

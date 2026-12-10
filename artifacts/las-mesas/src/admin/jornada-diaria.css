@@ -1,0 +1,12 @@
+.jornada{max-width:1080px;margin:auto;padding:20px;min-height:100vh;background:#f8f5ee;color:#292318}
+.jornada header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:18px 0}
+.jornada h1,.jornada h2,.jornada p{margin:0 0 .55rem}.jornada a{color:#663e19}
+.jornada label{display:grid;gap:5px}.jornada input,.jornada select,.jornada textarea{border:1px solid #aa956d;border-radius:8px;padding:8px;background:#fff;color:#292318;min-width:0}
+.jornada button{min-height:42px;border:1px solid #9a7a48;background:#fff;border-radius:8px;padding:8px 13px;color:#472e13;font-weight:650}
+.jornada button[aria-pressed=true]{background:#684719;color:#fff}.jornada button:disabled{opacity:.55}
+.jornada-tarjeta,.jornada-metricas>div{background:white;border:1px solid #e1d7c6;border-radius:12px;padding:14px;margin:12px 0}
+.jornada-metricas{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}.jornada-metricas strong{display:block;font-size:1.35rem}
+.jornada-tabs{display:flex;gap:7px;flex-wrap:wrap}.jornada-lista{list-style:none;padding:0}.jornada-lista li{padding:9px 0;border-bottom:1px solid #eee6d8;display:grid;gap:5px;justify-items:start;overflow-wrap:anywhere}
+.jornada-error{padding:9px;background:#fff0ee;color:#8a2721}.jornada-nota{color:#615541}
+.jornada-fondo{position:fixed;inset:0;display:grid;place-items:center;background:#0008;padding:14px;z-index:100}
+.jornada-modal{width:min(100%,520px);max-height:90dvh;overflow:auto;display:grid;gap:8px}.jornada .jornada-check{display:flex;align-items:flex-start;gap:7px}
