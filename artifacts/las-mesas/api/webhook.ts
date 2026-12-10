@@ -401,7 +401,7 @@ function lineasComoTexto(
 let poolNeon: any = null;
 
 /** Devuelve el pool de Neon si hay DATABASE_URL, o null si no la hay. */
-async function poolDeNeon(): Promise<any | null> {
+export async function poolDeNeon(): Promise<any | null> {
   const url = String(entorno().DATABASE_URL ?? entorno().NEON_DATABASE_URL ?? '').trim();
   if (!url) return null;
   if (poolNeon) return poolNeon;
@@ -436,17 +436,22 @@ async function consultarNeon(sql: string, valores: unknown[] = []): Promise<any[
   }
 }
 
-async function enviarAvisoPushCocina(pedidoClave: string): Promise<void> {
+export async function enviarAvisoPushCocina(pedidoClave: string): Promise<{
+  enviadas: number;
+  fallidas: number;
+  barra: boolean;
+  cocina: boolean;
+} | undefined> {
   const env = entorno();
   const publicKey = String(env.VAPID_PUBLIC_KEY ?? '').trim();
   const privateKey = String(env.VAPID_PRIVATE_KEY ?? '').trim();
   const subject = String(env.VAPID_SUBJECT ?? '').trim();
   if (!publicKey || !privateKey || !subject) {
     log('[webhook] push de cocina sin configurar: faltan variables VAPID');
-    return;
+    return undefined;
   }
   const pool = await poolDeNeon();
-  if (!pool) return;
+  if (!pool) return undefined;
   try {
     const webPush: any = cargarModulo('web-push');
     webPush.setVapidDetails(subject, publicKey, privateKey);
@@ -471,7 +476,8 @@ async function enviarAvisoPushCocina(pedidoClave: string): Promise<void> {
         tag: `pedido-${String(pedidoClave).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48)}`,
       });
       try {
-        await webPush.sendNotification(subscription, payload, { TTL: 60, urgency: 'high' });
+        await webPush.sendNotification(subscription, payload, { TTL: 60, urgency: 'high', timeout: 3500 });
+        return destino;
       } catch (error: any) {
         if (error?.statusCode === 404 || error?.statusCode === 410) {
           await pool.query('delete from public.cocina_push_subscriptions where endpoint = $1', [fila.endpoint]);
@@ -480,9 +486,18 @@ async function enviarAvisoPushCocina(pedidoClave: string): Promise<void> {
       }
     }));
     const fallos = envios.filter((envio) => envio.status === 'rejected').length;
-    log('[webhook] aviso push de cocina:', { enviadas: envios.length - fallos, fallidas: fallos });
+    const paneles = envios.flatMap((envio) => envio.status === 'fulfilled' ? [envio.value] : []);
+    const resumen = {
+      enviadas: envios.length - fallos,
+      fallidas: fallos,
+      barra: paneles.includes('barra'),
+      cocina: paneles.includes('cocina'),
+    };
+    log('[webhook] aviso push de cocina:', resumen);
+    return resumen;
   } catch (error) {
-    log('[webhook] no se pudo enviar el aviso push de cocina:', error);
+    log('[webhook] no se pudo enviar el aviso push de cocina:', error)
+    return undefined;
   }
 }
 
