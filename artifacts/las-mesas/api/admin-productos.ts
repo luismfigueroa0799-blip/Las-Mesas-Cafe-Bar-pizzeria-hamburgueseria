@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { operarJornadas } from './_jornada-diaria.js';
 import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
 import { accionBarra, accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
@@ -118,6 +119,35 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
   const cuerpo = metodo === 'POST' ? leerCuerpo(req) : {};
+  if (req.query?.vista === 'repartidor') {
+    const permiso = String(cuerpo.permiso ?? '');
+    const accion = cuerpo.accion;
+    if (metodo !== 'POST' || !/^[a-f0-9]{64}$/.test(permiso) || (accion !== 'ver' && accion !== 'entregar')) {
+      responder(res, { error: 'Enlace de reparto inválido.' }, 400);
+      return;
+    }
+    try {
+      const pool = await poolDeNeon();
+      if (!pool) { responder(res, { error: 'Reparto no disponible.' }, 503); return; }
+      const hash = createHash('sha256').update(permiso).digest('hex');
+      const filtro = "reparto_token_hash=$1 and reparto_expira>now() and estado_cocina in ('en_reparto','entregado')";
+      if (accion === 'entregar') {
+        await pool.query(
+          "update public.pedidos set estado_cocina='entregado' where " + filtro + " and estado_cocina='en_reparto'",
+          [hash],
+        );
+      }
+      const { rows } = await pool.query(
+        'select id_pedido as codigo, direccion, estado_cocina as estado from public.pedidos where ' + filtro,
+        [hash],
+      );
+      if (!rows.length) { responder(res, { error: 'Este enlace ha caducado o ya no está disponible.' }, 404); return; }
+      responder(res, { pedido: rows[0] });
+    } catch {
+      responder(res, { error: 'No se pudo consultar el reparto.' }, 503);
+    }
+    return;
+  }
   const accion = String(cuerpo.accion ?? '').toLowerCase();
   const vistaPedidos = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
   const vistaCelebraciones = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
@@ -352,18 +382,24 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           responder(res, { error: 'Ese cambio de estado no está permitido' }, 409);
           return;
         }
+        const permiso = siguiente === 'en_reparto' ? randomBytes(32).toString('hex') : null;
+        if (permiso) {
+          await pool.query('alter table public.pedidos add column if not exists reparto_token_hash text, add column if not exists reparto_expira timestamptz');
+        }
+        const asignacion = permiso ? ", reparto_token_hash = $5, reparto_expira = now() + interval '24 hours'" : '';
+        const valores = [id, siguiente, estadoActual, panel === 'barra' && pedido.requiereBarra];
         const actualizado = await pool.query(
-          `update public.pedidos set estado_cocina = $2
+          `update public.pedidos set estado_cocina = $2${asignacion}
            where id = $1 and estado_cocina = $3
            and lower(btrim(coalesce(estado,''))) in ('pagado','paid')
            and (not $4::boolean or barra_listo is true) returning id, estado_cocina`,
-          [id, siguiente, estadoActual, panel === 'barra' && pedido.requiereBarra],
+          permiso ? [...valores, createHash('sha256').update(permiso).digest('hex')] : valores,
         );
         if (!actualizado.rows?.length) {
           responder(res, { error: 'El pedido cambió mientras lo actualizabas. Actualiza la lista.' }, 409);
           return;
         }
-        responder(res, { ok: true, id, estadoCocina: siguiente });
+        responder(res, { ok: true, id, estadoCocina: siguiente, ...(permiso ? { permisoReparto: permiso } : {}) });
       } catch (error) {
         g.console?.error?.('[admin] no se pudo actualizar el estado de cocina:', error);
         responder(res, { error: 'No se pudo actualizar el pedido' }, 502);

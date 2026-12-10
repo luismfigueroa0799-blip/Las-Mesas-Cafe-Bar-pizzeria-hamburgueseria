@@ -255,6 +255,8 @@ const Barra: React.FC = () => {
     finally{setGuardandoBarra(null);}
   }
 
+  const [enlaceReparto, setEnlaceReparto] = useState('');
+
   async function actualizarEntrega(id: number, estado: string) {
     if (guardandoBarra !== null) return;
     setGuardandoBarra(id);
@@ -267,6 +269,7 @@ const Barra: React.FC = () => {
       const datos = await respuesta.json();
       if (!respuesta.ok) throw new Error(datos.error || 'No se pudo actualizar la entrega.');
       setPedidos(items => items.map(p => p.id === id ? { ...p, estadoCocina: datos.estadoCocina } : p));
+      if (datos.permisoReparto) setEnlaceReparto(window.location.origin + '/admin/repartidor#' + datos.permisoReparto);
       setError('');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'No se pudo actualizar la entrega.');
@@ -315,6 +318,11 @@ const Barra: React.FC = () => {
       </header>
 
       <section className="barra-contenido">
+        {enlaceReparto && <div className="barra-push-mensaje activo" role="status">
+          <strong>Enlace privado del repartidor</strong>
+          <input aria-label="Enlace privado del repartidor" readOnly value={enlaceReparto} onFocus={event => event.currentTarget.select()} />
+          <button type="button" className="cm-primary" onClick={() => void navigator.clipboard.writeText(enlaceReparto).catch(() => undefined)}>Copiar enlace</button>
+        </div>}
         <div className="barra-heading">
           <div><span className="barra-eyebrow"><FileText size={15} /> Control de pedidos pagados</span><h1>Comandas de barra</h1><p>Se muestran cuando Stripe confirma el pago.</p></div>
           <div className={`barra-live ${error ? 'sin-conexion' : actualizada ? 'conectado' : 'conectando'}`} role="status" aria-live="polite"><span />{error ? 'Sin conexión con los pedidos' : actualizada ? 'Conectado · sincronizado cada 3 segundos' : 'Conectando con los pedidos…'}{actualizada && <small>Actualizada {new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(actualizada)}</small>}</div>
