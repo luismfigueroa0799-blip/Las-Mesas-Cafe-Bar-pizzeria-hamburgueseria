@@ -1,4 +1,5 @@
-import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido, type TipoPedido } from '../../api/_pedido-operativo';
+import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
+import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
@@ -88,7 +89,7 @@ const Barra: React.FC = () => {
   const [actualizada, setActualizada] = useState<Date | null>(null);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [filtroTipo, setFiltroTipo] = useState<'todos' | TipoPedido>('todos');
+  const [filtroTipo, setFiltroTipo] = useFiltroMesas();
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstadoBarra>('todos');
   const [facturaId, setFacturaId] = useState<number | null>(null);
   const [imprimirAlAbrir, setImprimirAlAbrir] = useState(false);
@@ -287,7 +288,6 @@ const Barra: React.FC = () => {
       </header>
 
       <section className="barra-contenido">
-        <ComandasPanel panel="barra" />
         <div className="barra-heading">
           <div><span className="barra-eyebrow"><FileText size={15} /> Control de pedidos pagados</span><h1>Comandas de barra</h1><p>Se muestran cuando Stripe confirma el pago.</p></div>
           <div className={`barra-live ${error ? 'sin-conexion' : actualizada ? 'conectado' : 'conectando'}`} role="status" aria-live="polite"><span />{error ? 'Sin conexión con los pedidos' : actualizada ? 'Conectado · sincronizado cada 3 segundos' : 'Conectando con los pedidos…'}{actualizada && <small>Actualizada {new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(actualizada)}</small>}</div>
@@ -309,6 +309,8 @@ const Barra: React.FC = () => {
           </select>
         </div>
 
+        <ComandasPanel panel="barra" oculto={!muestraComandasDeMesa(filtroTipo)} />
+
         <div className="barra-estado-filtros" role="group" aria-label="Filtrar comandas por estado de preparación">
           {([['todos','Activos'],['nuevos','Nuevos'],['en-curso','En preparación'],['listos','Listos'],['finalizados','Finalizados'],['archivo','Archivo · +24 h']] as const).map(([valor, texto]) => (
             <button key={valor} type="button" className={filtroEstado === valor ? 'activo' : ''} aria-pressed={filtroEstado === valor} onClick={() => setFiltroEstado(valor)}>{texto}<span>{conteoEstado(valor)}</span></button>
@@ -317,7 +319,7 @@ const Barra: React.FC = () => {
 
         {error && <div className="barra-error" role="alert">{error}</div>}
         {cargando && pedidos.length === 0 && <div className="barra-vacio"><RefreshCw className="barra-spin" /> Cargando comandas…</div>}
-        {!cargando && !error && filtrados.length === 0 && <div className="barra-vacio"><FileText size={30} /><strong>No hay comandas en esta vista</strong><span>Los pedidos aparecerán aquí automáticamente.</span></div>}
+        {!cargando && !error && filtrados.length === 0 && <div className="barra-vacio"><FileText size={30} /><strong>No hay pedidos pagados en esta vista</strong><span>Los pedidos aparecerán aquí automáticamente.</span></div>}
 
         <div className="barra-lista">
           {filtrados.map((pedido) => {

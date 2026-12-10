@@ -1,4 +1,5 @@
-import { accionCocina, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido, type TipoPedido } from '../../api/_pedido-operativo';
+import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
+import { accionCocina, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
@@ -88,7 +89,7 @@ const Cocina: React.FC = () => {
   const [token, setToken] = useState(() => leerToken());
   const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoCocina[]>([]);
-  const [tipo, setTipo] = useState<'todos' | TipoPedido>('todos');
+  const [tipo, setTipo] = useFiltroMesas();
   const [estado, setEstado] = useState<string>('todos');
   const [cargando, setCargando] = useState(false);
   const [actualizandoId, setActualizandoId] = useState<number | null>(null);
@@ -351,7 +352,6 @@ const Cocina: React.FC = () => {
       </header>
 
       <section className="cocina-contenido">
-        <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} />
         <div className="cocina-heading">
           <div>
             <span className="cocina-eyebrow"><UtensilsCrossed size={15} /> Panel de trabajo</span>
@@ -368,11 +368,13 @@ const Cocina: React.FC = () => {
             ['recogida', `Recogida en local (${pedidos.filter(p=>tipoPedido(p)==='recogida').length})`],
             ['domicilio', `A domicilio (${pedidos.filter(p=>tipoPedido(p)==='domicilio').length})`],
           ] as const).map(([valor, label]) => (
-            <button key={valor} type="button" className={tipo === valor ? 'activo' : ''} onClick={() => setTipo(valor)}>
+            <button key={valor} type="button" className={tipo === valor ? 'activo' : ''} aria-pressed={tipo===valor} onClick={() => setTipo(valor)}>
               {valor === 'domicilio' ? <Truck size={16} /> : valor === 'mesa' ? <UtensilsCrossed size={16} /> : <PackageCheck size={16} />}{label}
             </button>
           ))}
         </div>
+
+        <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} oculto={!muestraComandasDeMesa(tipo)} />
 
         <div className="cocina-estado-filtros" role="group" aria-label="Filtrar por estado">
           {FILTROS_ESTADO.map(([valor, label]) => (
@@ -385,7 +387,7 @@ const Cocina: React.FC = () => {
         {pushMensaje && <div className={`cocina-error ${pushActivo ? 'cocina-info' : ''}`} role="status">{pushMensaje}</div>}
         {error && <div className="cocina-error" role="alert">{error}</div>}
         {cargando && !pedidos.length ? <div className="cocina-vacio"><RefreshCw className="cocina-spin" /> Cargando pedidos…</div> : null}
-        {!cargando && !error && filtrados.length === 0 && <div className="cocina-vacio"><ChefHat size={28} /><strong>No hay pedidos en esta vista</strong><span>Los pedidos nuevos aparecerán automáticamente.</span></div>}
+        {!cargando && !error && filtrados.length === 0 && <div className="cocina-vacio"><ChefHat size={28} /><strong>No hay pedidos pagados en esta vista</strong><span>Los pedidos nuevos aparecerán automáticamente.</span></div>}
 
         <div className="cocina-lista">
           {pedidosOrdenados.map((pedido) => {
