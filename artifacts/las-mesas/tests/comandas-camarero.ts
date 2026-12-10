@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { operarComandas, estacion, lineasValidas } from '../api/_comandas.js';
-import { avisarComanda } from '../api/_aviso-comanda.js';
+import { avisarComanda, avisarRecogida } from '../api/_aviso-comanda.js';
 import { crearCookieDispositivo } from '../api/_staff-devices.js';
 const pglite = process.env.PGLITE_ENTRY;
 if(!pglite)throw new Error('PGLITE_ENTRY debe apuntar al módulo PGlite para usar una base temporal, nunca Neon real.');
@@ -14,12 +14,13 @@ await db.exec(`create table products(id text primary key,name text,price numeric
 insert into products values ('pizza','Margarita',8.9,9,true),('beer','Cerveza',2.5,12,true),('agotado','Agotado',1,12,false);
 insert into camarero_devices(device_id,panel,device_name,secret_hash,created_by) values('waiter1','camarero','Prueba','fake-1','fixture'),('waiter2','camarero','Otra prueba','fake-2','fixture');`);
 const devices={phone1:['camarero','waiter1'],phone2:['camarero','waiter2'],kitchen:['cocina','k'],bar:['barra','b']} as const;
-const avisos:any[] = [];
+const avisos:any[] = [], recogidas:any[]=[];
 const deps={
+ avisarListo:async(_db:any,aviso:any)=>{recogidas.push(aviso);},
  avisar:async(_db:any,aviso:any)=>{avisos.push(aviso);},
  usuario:async (req:any)=>req.actor==='owner'?{email:'lasmesascafeteriabar@gmail.com'}:null,
  dispositivo:async (req:any,panel:string)=>{const device=devices[req.actor as keyof typeof devices];return device?.[0]===panel?device[1]:null;},
- base:async()=>db,
+ base:async()=>Object.assign(db,{connect:async()=>({query:db.query.bind(db),release(){}})}),
 };
 async function action(actor:string,panel:string,body?:any,query={},origen='https://local.test'){
  let status=0,payload:any;
@@ -51,7 +52,11 @@ assert.equal((await action('owner','admin')).payload.comandas[0].total_cent,1390
 assert.equal((await action('owner','admin')).payload.comandas.length,1);
 assert.equal((await action('phone1','camarero',{accion:'servir',id})).status,409);
 assert.equal((await action('bar','barra',{accion:'listo',id})).status,200);
+assert.deepEqual(recogidas,[{id,mesa:9,device_id:'waiter1',estacion:'barra'}]);
+assert.equal((await action('phone1','camarero',{accion:'servir',id})).status,409);
 assert.equal((await action('kitchen','cocina',{accion:'listo',id})).status,200);
+assert.equal((await action('kitchen','cocina',{accion:'listo',id})).status,200);
+assert.deepEqual(recogidas.map(x=>x.estacion),['barra','cocina']);
 assert.equal((await action('phone1','camarero',{accion:'servir',id})).status,200);
 assert.ok((await action('owner','admin')).payload.comandas[0].servida_en);
 assert.deepEqual(avisos,[{id,mesa:9,destinos:['cocina','barra']}]);
@@ -95,5 +100,25 @@ await avisarComanda(db,{id,mesa:9,destinos:['cocina','barra']},transport,fakeEnv
 assert.deepEqual(delivered.map(x=>x.url),['/admin/cocina#comandas-camarero']);
 await db.query("update camarero_comandas set creada_en=now()-interval '3 hours' where id=$1",[soloBebida]);
 assert.ok((await action('bar','barra')).payload.comandas.some((x:any)=>x.id===soloBebida));
+const sub=(suffix:string,host='fcm.googleapis.com')=>({endpoint:`https://${host}/test/${suffix}`,keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}});
+const activar=(actor:string,suscripcion:any)=>action(actor,'camarero',{accion:'activar_avisos',suscripcion});
+assert.equal((await activar('anonymous',sub('phone1'))).status,403);
+assert.equal((await activar('phone1',sub('bad','untrusted.example'))).status,400);
+assert.equal((await activar('phone1',sub('phone1'))).status,200);
+assert.equal((await activar('phone2',sub('phone1'))).status,409);
+assert.equal((await activar('phone2',sub('phone2','web.push.apple.com'))).status,200);
+assert.equal((await action('kitchen','cocina',{accion:'listo',id:soloBebida})).status,404);
+const pickups: any[]=[];
+const pickupTransport=()=>({sendNotification:async(subscription:object,payload:string)=>{pickups.push({subscription,...JSON.parse(payload)});}});
+for(const r of recogidas)await avisarRecogida(db,r,pickupTransport,fakeEnv);
+assert.equal(pickups.length,2);
+assert.ok(pickups.every(p=>p.subscription.endpoint===sub('phone1').endpoint));
+assert.deepEqual(pickups.map(p=>p.body),['Recoge las bebidas en Barra.','Recoge la comida en Cocina.']);
+assert.equal(pickups[0].url,'/camarero?mesa=9#comandas-mesa');
+assert.notEqual(pickups[0].tag,pickups[1].tag);
+await db.exec("update camarero_devices set revoked_at=now() where device_id='waiter1'");
+await avisarRecogida(db,recogidas[0],pickupTransport,fakeEnv);
+assert.equal(pickups.length,2);
+assert.equal((await activar('phone2',sub('phone1'))).status,200);
 await db.close();
 console.log('Permisos, nueve mesas, origen, catálogo, reparto, no duplicación y servido: OK.');

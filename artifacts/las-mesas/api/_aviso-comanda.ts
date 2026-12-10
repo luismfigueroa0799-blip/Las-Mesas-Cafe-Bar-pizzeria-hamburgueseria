@@ -51,3 +51,42 @@ export async function avisarComanda(pool: any, aviso: Aviso, transporte = obtene
     if((e as {code?:string})?.code!=='42P01')console.warn('[comandas] no se pudo consultar o enviar avisos');
   }
 }
+
+type Recogida = {id:string; mesa:number; device_id:string; estacion:EstacionComanda};
+export function validarSuscripcionCamarero(x: any) {
+  if(typeof x?.endpoint!=='string'||x.endpoint.length>2048) return null;
+  try {
+    const u=new URL(x.endpoint);
+    const h=u.hostname;
+    const proveedor=['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','push.services.mozilla.com'].includes(h)
+      || h.endsWith('.notify.windows.com') || h.endsWith('.push.apple.com');
+    if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||!proveedor) return null;
+    const {auth,p256dh}=x.keys??{};
+    if(typeof auth!=='string'||typeof p256dh!=='string'||!/^[\w-]{22}$/.test(auth)||!/^[\w-]{87}$/.test(p256dh)) return null;
+    return {endpoint:u.href,keys:{auth,p256dh}};
+  } catch {return null;}
+}
+export async function avisarRecogida(pool:any,aviso:Recogida,transporte=obtenerTransporte,env=process.env) {
+  const {VAPID_SUBJECT:subject,VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey}=env;
+  if(!subject||!publicKey||!privateKey) return;
+  const {rows:[row]}=await pool.query(`
+    select s.endpoint,s.subscription from public.camarero_push_subscriptions s
+      join public.camarero_devices d on d.device_id=s.device_id and d.revoked_at is null
+      where s.device_id=$1`,[aviso.device_id]);
+  if(!row)return;
+  const destino=aviso.estacion==='cocina'?'la comida en Cocina':'las bebidas en Barra';
+  try {
+    await transporte().sendNotification(row.subscription,JSON.stringify({
+      title:`Mesa ${aviso.mesa} · Lista para recoger`,
+      body:`Recoge ${destino}.`,
+      url:`/camarero?mesa=${aviso.mesa}#comandas-mesa`,
+      tag:`recoger-${aviso.id}-${aviso.estacion}`,
+    }),{vapidDetails:{subject,publicKey,privateKey},TTL:120,urgency:'high',timeout:3000});
+    console.info('[comandas] aviso de recogida aceptado por proveedor:',aviso.estacion);
+  } catch(e) {
+    const status=(e as {statusCode?:number})?.statusCode;
+    if(status===404||status===410)await pool.query(
+      'delete from public.camarero_push_subscriptions where endpoint=$1 and device_id=$2',[row.endpoint,aviso.device_id]);
+    throw e;
+  }
+}

@@ -28,7 +28,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.url || '/admin/cocina', self.location.origin);
-  const destino = url.origin === self.location.origin && ['/admin/cocina', '/admin/barra'].includes(url.pathname)
+  const destino = url.origin === self.location.origin && ['/admin/cocina', '/admin/barra', '/camarero'].includes(url.pathname)
     ? url : new URL('/admin/cocina', self.location.origin);
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientes) => {
     const existente = clientes.find((cliente) => {

@@ -1,4 +1,4 @@
-import { avisarComanda, type EstacionComanda } from './_aviso-comanda.js';
+import { avisarComanda, avisarRecogida, validarSuscripcionCamarero, type EstacionComanda } from './_aviso-comanda.js';
 import { origenDelMismoSitio, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
 import { baseCamarero, idDispositivoAutorizado } from './_staff-devices.js';
 
@@ -49,8 +49,8 @@ export async function insertarComanda(pool: any, device: string, id: string, mes
   const actual = await pool.query('select device_id, mesa, lineas from public.camarero_comandas where id=$1', [id]);
   return coincide(actual.rows[0]) ? 'ok' : 'conflicto';
 }
-type Dependencias = { usuario: typeof usuarioDeSolicitud; dispositivo: typeof idDispositivoAutorizado; base: typeof baseCamarero; avisar?: typeof avisarComanda };
-const operativo: Dependencias = { usuario: usuarioDeSolicitud, dispositivo: idDispositivoAutorizado, base: baseCamarero, avisar: avisarComanda };
+type Dependencias = { usuario: typeof usuarioDeSolicitud; dispositivo: typeof idDispositivoAutorizado; base: typeof baseCamarero; avisar?: typeof avisarComanda; avisarListo?: typeof avisarRecogida };
+const operativo: Dependencias = { usuario: usuarioDeSolicitud, dispositivo: idDispositivoAutorizado, base: baseCamarero, avisar: avisarComanda, avisarListo: avisarRecogida };
 export async function operarComandas(req: any,res: any,deps: Dependencias = operativo) {
   const send = (status: number, json: unknown) => { res.setHeader('Cache-Control','no-store, max-age=0'); res.status(status).json(json); };
   const method=String(req.method??'GET');
@@ -70,6 +70,10 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
     }
     const pool=await deps.base();
     if(method==='GET'){
+      if(panel==='camarero'&&req.query?.avisos==='1'){
+        const {VAPID_PUBLIC_KEY,VAPID_PRIVATE_KEY,VAPID_SUBJECT}=process.env;
+        return send(200,{pushPublicKey:VAPID_PUBLIC_KEY&&VAPID_PRIVATE_KEY&&VAPID_SUBJECT?VAPID_PUBLIC_KEY:null});
+      }
       if(panel==='camarero'&&req.query?.catalogo==='1'){
         const r=await pool.query(`select id::text as id,name,price,category_id from public.products
           where is_available is distinct from false and price > 0 order by category_id nulls last,name`);
@@ -91,6 +95,29 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
     }
     let b=req.body;
     if(typeof b==='string'){try{b=JSON.parse(b);}catch{return send(400,{error:'Formato no válido.'});}}
+    if(panel==='camarero'&&b?.accion==='activar_avisos'){
+      const sub=validarSuscripcionCamarero(b.suscripcion);
+      if(!sub)return send(400,{error:'No se pudo validar la suscripción de este navegador.'});
+      const cx=await pool.connect();
+      try{
+        await cx.query('begin');
+        // Serialize subscription changes; never reassign another active device's endpoint.
+        await cx.query('select pg_advisory_xact_lock(36712092)');
+        const ocupado=await cx.query(`select 1 from public.camarero_push_subscriptions s
+          join public.camarero_devices d on d.device_id=s.device_id
+          where s.endpoint=$1 and s.device_id<>$2 and d.revoked_at is null`,[sub.endpoint,device]);
+        if(ocupado.rows.length){
+          await cx.query('rollback');
+          return send(409,{error:'Este navegador ya tiene avisos de otro dispositivo de Camarero.'});
+        }
+        await cx.query('delete from public.camarero_push_subscriptions where endpoint=$1 or device_id=$2',[sub.endpoint,device]);
+        await cx.query('insert into public.camarero_push_subscriptions(endpoint,device_id,subscription) values($1,$2,$3::jsonb)',
+          [sub.endpoint,device,JSON.stringify(sub)]);
+        await cx.query('commit');
+        return send(200,{ok:true});
+      }catch(e){await cx.query('rollback');throw e;}
+      finally{cx.release();}
+    }
     if(!esUuid(b?.id))return send(400,{error:'Código de comanda no válido.'});
     if(panel==='camarero'&&b.accion==='enviar'){
       const items=lineasValidas(b.lineas);
@@ -111,8 +138,14 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
     }
     if((panel==='barra'||panel==='cocina')&&b.accion==='listo'){
       const col=panel==='barra'?'barra_listo':'cocina_listo';
-      const r=await pool.query(`update public.camarero_comandas set ${col}=true where id=$1 and ${col} is not null returning id`,[b.id]);
-      return r.rows.length?send(200,{ok:true}):send(404,{error:'No hay productos de esta comanda en tu panel.'});
+      const r=await pool.query(`update public.camarero_comandas set ${col}=true where id=$1 and ${col}=false returning id,mesa,device_id`,[b.id]);
+      if(r.rows.length){
+        try{await deps.avisarListo?.(pool,{...r.rows[0],estacion:panel});}
+        catch{console.warn('[comandas] no se pudo enviar el aviso de recogida:',panel);}
+        return send(200,{ok:true});
+      }
+      const lista=await pool.query(`select 1 from public.camarero_comandas where id=$1 and ${col}=true`,[b.id]);
+      return lista.rows.length?send(200,{ok:true}):send(404,{error:'No hay productos de esta comanda en tu panel.'});
     }
     return send(403,{error:'Este panel no puede realizar esa acción.'});
   }catch(error){console.error('[comandas] operación fallida:',(error as {code?:string})?.code??'desconocido');return send(503,{error:'No se pudieron cargar o guardar las comandas. Inténtalo de nuevo.'});}
