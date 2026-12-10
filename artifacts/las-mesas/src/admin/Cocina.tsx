@@ -1,7 +1,7 @@
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
 import { accionCocina, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
-import { sincronizarAvisosPanel } from './avisos-panel';
+import { guardarPreferenciaAvisos, useRecuperarAvisos } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, Check, ChefHat, Clock3, LogOut, PackageCheck, RefreshCw, Truck, UtensilsCrossed, X } from 'lucide-react';
@@ -184,16 +184,7 @@ const Cocina: React.FC = () => {
     };
   }, [token, cargarPedidos]);
 
-  useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
-    setPushCargando(true);
-    void sincronizarAvisosPanel('cocina', false, controller.signal)
-      .then((activo) => { if (!controller.signal.aborted) setPushActivo(activo); })
-      .catch(() => { if (!controller.signal.aborted) setPushMensaje('No se pudo verificar el aviso de Cocina. Vuelve a abrir el panel o actívalo de nuevo.'); })
-      .finally(() => { if (!controller.signal.aborted) setPushCargando(false); });
-    return () => controller.abort();
-  }, [token]);
+  const registroPush = useRecuperarAvisos('cocina',token,pushPublicKey,setPushActivo,setPushMensaje);
 
   async function alternarSonido() {
     if (sonidoRef.current) {
@@ -222,6 +213,7 @@ const Cocina: React.FC = () => {
   }
 
   async function alternarPush() {
+    registroPush.comenzar();
     setPushCargando(true);
     setPushMensaje('');
     try {
@@ -252,6 +244,7 @@ const Cocina: React.FC = () => {
           body: JSON.stringify({ accion: 'eliminar_push', panel: 'cocina', subscription: jsonActual }),
         });
         if (!respuesta.ok) throw new Error('No se pudieron desactivar los avisos de Cocina.');
+        guardarPreferenciaAvisos('cocina',false);
         setPushActivo(false);
         setPushMensaje('Avisos de pedidos desactivados en este iPad.');
         return;
@@ -271,11 +264,13 @@ const Cocina: React.FC = () => {
       });
       const data = await respuesta.json();
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de este iPad.');
+      guardarPreferenciaAvisos('cocina',true);
       setPushActivo(true);
       setPushMensaje('Avisos del dispositivo activados para pedidos y comandas nuevas.');
     } catch (error) {
       setPushMensaje(error instanceof Error ? error.message : 'No se pudieron activar los avisos push.');
     } finally {
+      registroPush.terminar();
       setPushCargando(false);
     }
   }
