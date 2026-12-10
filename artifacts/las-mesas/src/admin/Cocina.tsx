@@ -1,3 +1,4 @@
+import { accionCocina, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido, type TipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
@@ -19,6 +20,9 @@ interface PedidoCocina {
   productos: ProductoPedido[];
   total: number;
   tipoEntrega: string;
+  requiereCocina:boolean;
+  requiereBarra:boolean;
+  barraLista:boolean;
   estadoPago: string;
   estadoCocina: EstadoCocina;
   fecha: string | null;
@@ -32,13 +36,6 @@ const FILTROS_ESTADO = [
   ['listo', 'Listo'],
   ['finalizado', 'Finalizados'],
 ] as const;
-
-function textoEstado(estado: EstadoCocina) {
-  return ({
-    pendiente: 'Pendiente', confirmado: 'Confirmado', preparando: 'En cocina', listo: 'Listo',
-    servido: 'Servido', en_reparto: 'En reparto', entregado: 'Entregado',
-  } as Record<EstadoCocina, string>)[estado] ?? 'Pendiente';
-}
 
 function horaPedido(fecha: string | null) {
   if (!fecha) return 'Hora no disponible';
@@ -76,10 +73,6 @@ function tocarAviso(context: AudioContext) {
   });
 }
 
-function esMesa(pedido: PedidoCocina) {
-  return pedido.tipoEntrega === 'mesa' || Boolean(pedido.mesa);
-}
-
 function articulosPedido(pedido: PedidoCocina) {
   return pedido.productos.map((item, index) => {
     const nombre = String(item.nombre ?? item.name ?? item.producto ?? item.title ?? 'Producto');
@@ -91,24 +84,11 @@ function articulosPedido(pedido: PedidoCocina) {
   });
 }
 
-function siguienteAccion(pedido: PedidoCocina): { estado: EstadoCocina; texto: string } | null {
-  switch (pedido.estadoCocina) {
-    case 'pendiente': return { estado: 'confirmado', texto: 'Confirmar pedido' };
-    case 'confirmado': return { estado: 'preparando', texto: 'Empezar preparación' };
-    case 'preparando': return { estado: 'listo', texto: 'Marcar como listo' };
-    case 'listo': return esMesa(pedido)
-      ? { estado: 'servido', texto: 'Marcar servido' }
-      : { estado: 'en_reparto', texto: 'Sale a reparto' };
-    case 'en_reparto': return { estado: 'entregado', texto: 'Marcar entregado' };
-    default: return null;
-  }
-}
-
 const Cocina: React.FC = () => {
   const [token, setToken] = useState(() => leerToken());
   const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoCocina[]>([]);
-  const [tipo, setTipo] = useState<'todos' | 'mesa' | 'domicilio'>('todos');
+  const [tipo, setTipo] = useState<'todos' | TipoPedido>('todos');
   const [estado, setEstado] = useState<string>('todos');
   const [cargando, setCargando] = useState(false);
   const [actualizandoId, setActualizandoId] = useState<number | null>(null);
@@ -333,11 +313,10 @@ const Cocina: React.FC = () => {
   }
 
   const filtrados = useMemo(() => pedidos.filter((pedido) => {
-    const mesa = esMesa(pedido);
-    if (tipo === 'mesa' && !mesa) return false;
-    if (tipo === 'domicilio' && mesa) return false;
-    if (estado === 'finalizado') return pedido.estadoCocina === 'servido' || pedido.estadoCocina === 'entregado';
-    if (estado !== 'todos' && pedido.estadoCocina !== estado) return false;
+    if(tipo!=='todos'&&tipoPedido(pedido)!==tipo)return false;
+    const visible=estadoPedido(pedido);
+    if(estado==='finalizado')return finalizado(visible);
+    if(estado!=='todos'&&visible!==estado)return false;
     return true;
   }), [pedidos, tipo, estado]);
 
@@ -377,7 +356,7 @@ const Cocina: React.FC = () => {
           <div>
             <span className="cocina-eyebrow"><UtensilsCrossed size={15} /> Panel de trabajo</span>
             <h1>Pedidos de cocina</h1>
-            <p>Mesas y pedidos a domicilio en un solo lugar.</p>
+            <p>Mesas, recogidas en local y pedidos a domicilio.</p>
           </div>
           <div className={`cocina-actualizacion ${error ? 'sin-conexion' : ultimaActualizacion ? 'conectado' : 'conectando'}`} role="status" aria-live="polite"><span className="cocina-live-dot" />{error ? 'Sin conexión con los pedidos' : ultimaActualizacion ? 'Conectado · actualización cada 3 segundos' : 'Conectando con los pedidos…'}{ultimaActualizacion && <small>Última: {horaPedido(ultimaActualizacion.toISOString())}</small>}</div>
         </div>
@@ -385,8 +364,9 @@ const Cocina: React.FC = () => {
         <div className="cocina-tipo-filtros" role="group" aria-label="Filtrar por tipo de pedido">
           {([
             ['todos', `Todos (${pedidos.length})`],
-            ['mesa', `Mesas (${pedidos.filter(esMesa).length})`],
-            ['domicilio', `A domicilio (${pedidos.filter((pedido) => !esMesa(pedido)).length})`],
+            ['mesa', `Mesas (${pedidos.filter(p=>tipoPedido(p)==='mesa').length})`],
+            ['recogida', `Recogida en local (${pedidos.filter(p=>tipoPedido(p)==='recogida').length})`],
+            ['domicilio', `A domicilio (${pedidos.filter(p=>tipoPedido(p)==='domicilio').length})`],
           ] as const).map(([valor, label]) => (
             <button key={valor} type="button" className={tipo === valor ? 'activo' : ''} onClick={() => setTipo(valor)}>
               {valor === 'domicilio' ? <Truck size={16} /> : valor === 'mesa' ? <UtensilsCrossed size={16} /> : <PackageCheck size={16} />}{label}
@@ -409,9 +389,11 @@ const Cocina: React.FC = () => {
 
         <div className="cocina-lista">
           {pedidosOrdenados.map((pedido) => {
-            const mesa = esMesa(pedido);
-            const proxima = siguienteAccion(pedido);
-            const items = articulosPedido(pedido);
+            const tipoActual=tipoPedido(pedido);
+            const mesa=tipoActual==='mesa';
+            const visible=estadoPedido(pedido);
+            const proxima=accionCocina(pedido);
+            const items=articulosPedido({...pedido,productos:pedido.productos.filter(x=>x.estacion!=='barra')});
             const minutos = minutosEspera(pedido.fecha);
             const nuevoSinConfirmar = pedidosNuevos.includes(pedido.id);
             return (
@@ -419,19 +401,21 @@ const Cocina: React.FC = () => {
                 <div className="cocina-pedido-head">
                   <div className="cocina-pedido-origen">
                     <span className={`cocina-tipo-tag ${mesa ? 'mesa' : 'domicilio'}`}>
-                      {mesa ? <><UtensilsCrossed size={13} /> {pedido.mesa ? `Mesa ${pedido.mesa.replace(/^mesa\s*/i, '')}` : 'Pedido de mesa'}</> : <><Truck size={13} /> A domicilio</>}
+                      {mesa?<UtensilsCrossed size={13}/>:tipoActual==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}
                     </span>
                     <span className="cocina-hora"><Clock3 size={13} /> {horaPedido(pedido.fecha)}</span>
                     <span className="cocina-codigo">#{pedido.codigo}</span>
                     {nuevoSinConfirmar && <span className="cocina-nuevo-tag">Nuevo</span>}
                     {minutos !== null && <span className={`cocina-espera ${minutos >= 15 ? 'retrasado' : ''}`}><Clock3 size={13} /> {minutos} min</span>}
                   </div>
-                  <span className={`cocina-estado-tag ${pedido.estadoCocina}`}>{textoEstado(pedido.estadoCocina)}</span>
+                  <span className={`cocina-estado-tag ${visible}`}>{etiquetaEstado(visible,pedido)}</span>
                 </div>
 
-                {!mesa && <div className="cocina-cliente"><strong>{pedido.cliente || 'Cliente'}</strong>{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}{pedido.direccion && <span>{pedido.direccion}</span>}</div>}
+                {!mesa && <div className="cocina-cliente"><strong>{pedido.cliente || 'Cliente'}</strong>{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}{tipoActual==='domicilio' && pedido.direccion && <span>{pedido.direccion}</span>}</div>}
                 {mesa && pedido.cliente && <div className="cocina-cliente"><strong>{pedido.cliente}</strong>{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}</div>}
 
+                {pedido.requiereBarra&&!finalizado(visible)&&<p><strong>Barra:</strong> {pedido.barraLista?'Bebidas listas':'Bebidas pendientes'}</p>}
+                {!pedido.requiereCocina&&<p>Solo bebidas. No hay comida para preparar.</p>}
                 <ul className="cocina-items">
                   {items.map((item) => (
                     <li key={item.key}>
@@ -447,7 +431,8 @@ const Cocina: React.FC = () => {
                     {actualizandoId === pedido.id ? <RefreshCw size={16} className="cocina-spin" /> : <Check size={17} />}
                     {actualizandoId === pedido.id ? 'Guardando…' : proxima.texto}
                   </button>}
-                  {!proxima && <span className="cocina-finalizado"><Check size={15} /> Pedido finalizado</span>}
+                  {!proxima&&finalizado(visible)&&<span className="cocina-finalizado"><Check size={15} /> {etiquetaEstado(visible,pedido)}</span>}
+                  {!proxima&&!finalizado(visible)&&pedido.requiereBarra&&!pedido.barraLista&&<small>Esperando a Barra</small>}
                 </div>
               </article>
             );

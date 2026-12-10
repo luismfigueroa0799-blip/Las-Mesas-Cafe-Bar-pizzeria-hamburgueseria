@@ -1,3 +1,5 @@
+import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
+import { accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
 // API del panel de inventario (/admin/inventario).
 //
 //   GET   -> lista de productos con su disponibilidad
@@ -128,6 +130,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if (panelPush === 'barra' || panelPush === 'cocina') panelSolicitado = panelPush;
   }
   if (metodo === 'POST' && accion === 'actualizar_cocina') panelSolicitado = 'cocina';
+  if (metodo === 'POST' && accion === 'marcar_barra_lista') panelSolicitado = 'barra';
   if (rol !== 'admin' && panelSolicitado && await autorizarDispositivo(req, panelSolicitado)) rol = panelSolicitado;
   if (!rol) {
     responder(res, { error: usuario ? 'Esta cuenta no está autorizada para usar los paneles' : 'El dispositivo no está autorizado.' }, usuario ? 403 : 401);
@@ -156,11 +159,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return;
     }
     try {
-      await pool.query(`alter table public.pedidos
-        add column if not exists estado_cocina text not null default 'pendiente'`);
+      await prepararPartes(pool);
       const resultado = await pool.query(
         `select p.id, p.id_pedido, p.cliente_nombre, p.cliente_telefono, p.direccion,
-                p.productos, p.total, p.tipo_entrega, p.estado, p.estado_cocina, p.fecha,
+                p.productos, p.total, p.tipo_entrega, p.estado, p.estado_cocina, p.barra_listo, p.fecha,
                 coalesce(to_jsonb(p)->>'mesa', to_jsonb(p)->>'mesa_id', '') as mesa
          from public.pedidos p
          where coalesce(p.fecha, now()) >= now() - interval '${esVistaBarra ? '30 days' : '3 days'}'
@@ -168,12 +170,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
          order by p.fecha desc nulls last, p.id desc
          limit ${esVistaBarra ? 500 : 150}`,
       );
-      const pedidos = resultado.rows.map((fila: any) => {
-        let productos = fila.productos;
-        if (typeof productos === 'string') {
-          try { productos = JSON.parse(productos); } catch { productos = []; }
-        }
-        if (!Array.isArray(productos)) productos = Array.isArray(productos?.items) ? productos.items : [];
+      const pedidos = (await repartirPedidos(pool,resultado.rows)).map((fila: any) => {
         return {
           id: Number(fila.id),
           codigo: String(fila.id_pedido ?? fila.id ?? ''),
@@ -181,9 +178,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           telefono: String(fila.cliente_telefono ?? ''),
           direccion: String(fila.direccion ?? ''),
           mesa: String(fila.mesa ?? ''),
-          productos,
+          productos: fila.productos,
+          requiereCocina: fila.requiereCocina,
+          requiereBarra: fila.requiereBarra,
+          barraLista: fila.barraLista,
           total: Number(fila.total ?? 0),
-          tipoEntrega: String(fila.tipo_entrega ?? '').toLowerCase(),
+          tipoEntrega: tipoPedido({tipoEntrega:fila.tipo_entrega,mesa:fila.mesa}),
           estadoPago: String(fila.estado ?? '').toLowerCase(),
           estadoCocina: String(fila.estado_cocina ?? 'pendiente').toLowerCase(),
           fecha: fila.fecha ? new Date(fila.fecha).toISOString() : null,
@@ -282,7 +282,31 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       }
       return;
     }
-    if (String(body.accion ?? '').toLowerCase() === 'actualizar_cocina') {
+    if (accion === 'marcar_barra_lista') {
+      if(!puedeEntrar(rol,'barra')||!await autorizarDispositivo(req,'barra')){
+        responder(res,{error:'Este dispositivo no está autorizado para Barra.'},403);return;
+      }
+      const id=Number(body.id);
+      if(!Number.isSafeInteger(id)||id<1){responder(res,{error:'Pedido no válido.'},400);return;}
+      try{
+        const pool=await poolDeNeon();
+        if(!pool){responder(res,{error:'No se pudo abrir la base.'},503);return;}
+        await prepararPartes(pool);
+        const r=await pool.query(`select productos,estado_cocina,barra_listo from public.pedidos
+          where id=$1 and lower(btrim(coalesce(estado,''))) in ('pagado','paid')`,[id]);
+        const [pedido]=await repartirPedidos(pool,r.rows);
+        if(!pedido||!pedido.requiereBarra||finalizado(pedido.estado_cocina)||pedido.estado_cocina==='en_reparto'){
+          responder(res,{error:'Este pedido no tiene bebidas pendientes para Barra.'},409);return;
+        }
+        const guardado=await pool.query(`update public.pedidos set barra_listo=true where id=$1
+          and lower(btrim(coalesce(estado,''))) in ('pagado','paid')
+          and estado_cocina not in ('servido','entregado','en_reparto') returning id`,[id]);
+        if(!guardado.rows.length){responder(res,{error:'El pedido cambió. Actualiza la lista.'},409);return;}
+        responder(res,{ok:true,barraLista:true});
+      }catch{responder(res,{error:'No se pudo guardar el estado de Barra.'},503);}
+      return;
+    }
+    if (accion === 'actualizar_cocina') {
       if (!puedeEntrar(rol, 'cocina')) {
         responder(res, { error: 'Solo Cocina o Administración puede cambiar el estado de preparación' }, 403);
         return;
@@ -304,30 +328,25 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         return;
       }
       try {
-        await pool.query(`alter table public.pedidos
-          add column if not exists estado_cocina text not null default 'pendiente'`);
-        const actual = await pool.query('select estado_cocina, tipo_entrega from public.pedidos where id = $1', [id]);
-        const pedido = actual.rows?.[0];
+        await prepararPartes(pool);
+        const actual=await pool.query(`select p.estado_cocina,p.tipo_entrega,p.barra_listo,p.productos,
+          coalesce(to_jsonb(p)->>'mesa',to_jsonb(p)->>'mesa_id','') as mesa
+          from public.pedidos p where p.id=$1 and lower(btrim(coalesce(p.estado,''))) in ('pagado','paid')`,[id]);
+        const [pedido]=await repartirPedidos(pool,actual.rows);
         if (!pedido) {
           responder(res, { error: 'No se encontró el pedido' }, 404);
           return;
         }
         const estadoActual = String(pedido.estado_cocina ?? 'pendiente').toLowerCase();
-        const tipoEntrega = String(pedido.tipo_entrega ?? '').toLowerCase();
-        const transiciones: Record<string, string[]> = {
-          pendiente: ['confirmado'],
-          confirmado: ['preparando'],
-          preparando: ['listo'],
-          listo: tipoEntrega === 'mesa' ? ['servido'] : ['en_reparto'],
-          en_reparto: ['entregado'],
-        };
-        if (!transiciones[estadoActual]?.includes(siguiente)) {
+        const accionPermitida=accionCocina({...pedido,tipoEntrega:pedido.tipo_entrega,estadoCocina:estadoActual});
+        if(accionPermitida?.estado!==siguiente){
           responder(res, { error: 'Ese cambio de estado no está permitido' }, 409);
           return;
         }
         const actualizado = await pool.query(
           `update public.pedidos set estado_cocina = $2
-           where id = $1 and estado_cocina = $3 returning id, estado_cocina`,
+           where id = $1 and estado_cocina = $3
+           and lower(btrim(coalesce(estado,''))) in ('pagado','paid') returning id, estado_cocina`,
           [id, siguiente, estadoActual],
         );
         if (!actualizado.rows?.length) {

@@ -1,9 +1,10 @@
+import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido, type TipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellRing, CalendarClock, Check, ChefHat, FileText, LogOut, Printer, RefreshCw, Search, Truck, UtensilsCrossed, X } from 'lucide-react';
+import { Bell, BellRing, CalendarClock, Check, ChefHat, FileText, LogOut, PackageCheck, Printer, RefreshCw, Search, Truck, UtensilsCrossed, X } from 'lucide-react';
 import Login, { borrarToken, leerToken } from '@/admin/Login';
 import { supabaseNavegador } from '@/lib/supabase';
 import './barra.css';
@@ -19,6 +20,9 @@ interface PedidoBarra {
   productos: LineaPedido[];
   total: number;
   tipoEntrega: string;
+  requiereCocina:boolean;
+  requiereBarra:boolean;
+  barraLista:boolean;
   estadoPago: string;
   estadoCocina: string;
   fecha: string | null;
@@ -26,15 +30,15 @@ interface PedidoBarra {
 type FiltroEstadoBarra = 'todos' | 'nuevos' | 'en-curso' | 'listos' | 'finalizados' | 'archivo';
 
 function coincideFiltroEstado(pedido: PedidoBarra, filtro: FiltroEstadoBarra) {
-  const estado = String(pedido.estadoCocina || 'pendiente').toLowerCase();
-  const finalizado = estado === 'servido' || estado === 'entregado';
+  const estado=estadoPedido(pedido);
+  const completo=finalizado(estado);
   const fechaMs = pedido.fecha ? new Date(pedido.fecha).getTime() : Number.NaN;
-  const archivado = finalizado && Number.isFinite(fechaMs) && fechaMs > 0 && Date.now() - fechaMs > 24 * 60 * 60 * 1000;
+  const archivado = completo && Number.isFinite(fechaMs) && fechaMs > 0 && Date.now() - fechaMs > 24 * 60 * 60 * 1000;
   if (filtro === 'todos') return !archivado;
   if (filtro === 'nuevos') return estado === 'pendiente';
   if (filtro === 'en-curso') return estado === 'confirmado' || estado === 'preparando';
   if (filtro === 'listos') return estado === 'listo' || estado === 'en_reparto';
-  if (filtro === 'finalizados') return finalizado && !archivado;
+  if (filtro === 'finalizados') return completo && !archivado;
   return archivado;
 }
 
@@ -80,10 +84,11 @@ const Barra: React.FC = () => {
   const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoBarra[]>([]);
   const [cargando, setCargando] = useState(false);
+  const [guardandoBarra,setGuardandoBarra]=useState<number|null>(null);
   const [actualizada, setActualizada] = useState<Date | null>(null);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [filtroTipo, setFiltroTipo] = useState<'todos' | 'mesa' | 'domicilio'>('todos');
+  const [filtroTipo, setFiltroTipo] = useState<'todos' | TipoPedido>('todos');
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstadoBarra>('todos');
   const [facturaId, setFacturaId] = useState<number | null>(null);
   const [imprimirAlAbrir, setImprimirAlAbrir] = useState(false);
@@ -229,12 +234,24 @@ const Barra: React.FC = () => {
     window.location.assign('/login');
   }
 
+  async function marcarBebidas(id:number){
+    if(guardandoBarra!==null)return;
+    setGuardandoBarra(id);setError('');
+    try{
+      const r=await fetch('/api/admin-productos',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({accion:'marcar_barra_lista',id})});
+      const data=await r.json();
+      if(!r.ok||!data.barraLista)throw Error(data.error||'No se pudieron marcar las bebidas.');
+      setPedidos(items=>items.map(p=>p.id===id?{...p,barraLista:true}:p));
+    }catch(e){setError(e instanceof Error?e.message:'No se pudieron marcar las bebidas.');}
+    finally{setGuardandoBarra(null);}
+  }
+
   const filtrados = useMemo(() => pedidos.filter((pedido) => {
     const texto = busqueda.trim().toLowerCase();
-    const mesa = pedido.tipoEntrega === 'mesa' || Boolean(pedido.mesa);
     const coincideTexto = !texto || [pedido.codigo, pedido.cliente, pedido.telefono, pedido.direccion, ...pedido.productos.map((item) => item.nombre ?? item.name ?? '')]
       .some((valor) => String(valor ?? '').toLowerCase().includes(texto));
-    const coincideTipo = filtroTipo === 'todos' || (filtroTipo === 'mesa' ? mesa : !mesa);
+    const coincideTipo=filtroTipo==='todos'||tipoPedido(pedido)===filtroTipo;
     return coincideTexto && coincideTipo && coincideFiltroEstado(pedido, filtroEstado);
   }), [pedidos, busqueda, filtroTipo, filtroEstado]);
 
@@ -280,14 +297,15 @@ const Barra: React.FC = () => {
         {pushMensaje && <div className={`barra-push-mensaje ${pushActivo ? 'activo' : ''}`} role="status">{pushMensaje}</div>}
         <div className="barra-resumen">
           <div><span>Comandas cargadas</span><strong>{pedidos.length}</strong></div>
-          <div><span>Mesas</span><strong>{pedidos.filter((pedido) => pedido.tipoEntrega === 'mesa' || Boolean(pedido.mesa)).length}</strong></div>
-          <div><span>A domicilio</span><strong>{pedidos.filter((pedido) => pedido.tipoEntrega !== 'mesa' && !pedido.mesa).length}</strong></div>
+          <div><span>Mesas</span><strong>{pedidos.filter(p=>tipoPedido(p)==='mesa').length}</strong></div>
+          <div><span>Recogida en local</span><strong>{pedidos.filter(p=>tipoPedido(p)==='recogida').length}</strong></div>
+          <div><span>A domicilio</span><strong>{pedidos.filter(p=>tipoPedido(p)==='domicilio').length}</strong></div>
         </div>
 
         <div className="barra-filtros">
           <label className="barra-busqueda"><Search size={17} /><input value={busqueda} onChange={(event) => setBusqueda(event.target.value)} placeholder="Buscar por código, cliente o producto" /></label>
           <select value={filtroTipo} onChange={(event) => setFiltroTipo(event.target.value as typeof filtroTipo)} aria-label="Filtrar por tipo">
-            <option value="todos">Todos los pedidos</option><option value="mesa">Mesas</option><option value="domicilio">A domicilio</option>
+            <option value="todos">Todos los pedidos</option><option value="mesa">Mesas</option><option value="recogida">Recogida en local</option><option value="domicilio">A domicilio</option>
           </select>
         </div>
 
@@ -303,12 +321,14 @@ const Barra: React.FC = () => {
 
         <div className="barra-lista">
           {filtrados.map((pedido) => {
-            const mesa = pedido.tipoEntrega === 'mesa' || Boolean(pedido.mesa);
-            const lineas = lineasDe(pedido);
-            const estadoCocina = String(pedido.estadoCocina || 'pendiente').toLowerCase();
-            const pasos = mesa
-              ? ['pendiente', 'confirmado', 'preparando', 'listo', 'servido']
-              : ['pendiente', 'confirmado', 'preparando', 'listo', 'en_reparto', 'entregado'];
+            const tipo=tipoPedido(pedido);
+            const mesa=tipo==='mesa';
+            const lineas=lineasDe({...pedido,productos:pedido.productos.filter(x=>x.estacion==='barra')});
+            const estadoCocina=estadoPedido(pedido);
+            const pasos=tipo==='mesa'?['pendiente','confirmado','preparando','listo','servido']
+              :tipo==='recogida'?['pendiente','confirmado','preparando','listo','entregado']
+              :['pendiente','confirmado','preparando','listo','en_reparto','entregado'];
+            const puedeMarcar=pedido.requiereBarra&&!pedido.barraLista&&!finalizado(estadoCocina)&&estadoCocina!=='en_reparto';
             const indicePaso = pasos.indexOf(estadoCocina);
             const pasosCompletados = indicePaso < 0 && (estadoCocina === 'servido' || estadoCocina === 'entregado')
               ? pasos.length - 1
@@ -316,20 +336,24 @@ const Barra: React.FC = () => {
             return (
               <article className="barra-pedido" key={pedido.id}>
                 <div className="barra-pedido-cabeza">
-                  <div className="barra-codigo-wrap"><span className="barra-codigo">{pedido.codigo || `#${pedido.id}`}</span><span className={`barra-origen ${mesa ? 'mesa' : 'domicilio'}`}>{mesa ? <><UtensilsCrossed size={13} /> {pedido.mesa ? `Mesa ${pedido.mesa.replace(/^mesa\s*/i, '')}` : 'Mesa'}</> : <><Truck size={13} /> A domicilio</>}</span></div>
+                  <div className="barra-codigo-wrap"><span className="barra-codigo">{pedido.codigo || `#${pedido.id}`}</span><span className={`barra-origen ${mesa ? 'mesa' : 'domicilio'}`}>{mesa?<UtensilsCrossed size={13}/>:tipo==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}</span></div>
                   <span className={`barra-estado ${String(pedido.estadoPago || 'pendiente').toLowerCase().replaceAll('_', '-')}`}>Pago: {nombreEstado(pedido.estadoPago || 'pendiente')}</span>
                 </div>
-                <div className="barra-metadata"><span><CalendarClock size={14} /> {fechaPedido(pedido.fecha)}</span>{pedido.cliente && <strong>{pedido.cliente}</strong>}{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}{!mesa && pedido.direccion && <span>{pedido.direccion}</span>}</div>
+                <div className="barra-metadata"><span><CalendarClock size={14} /> {fechaPedido(pedido.fecha)}</span>{pedido.cliente && <strong>{pedido.cliente}</strong>}{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}{tipo==='domicilio' && pedido.direccion && <span>{pedido.direccion}</span>}</div>
                 <div className="barra-progreso" aria-label={`Estado de cocina: ${nombreEstado(estadoCocina)}`}>
-                  <div className="barra-progreso-cabeza"><strong><ChefHat size={15} /> Progreso en cocina</strong><span className={`barra-cocina-estado ${estadoCocina}`}>{nombreEstado(estadoCocina)}</span></div>
+                  <div className="barra-progreso-cabeza"><strong><ChefHat size={15} /> Progreso del pedido</strong><span className={`barra-cocina-estado ${estadoCocina}`}>{etiquetaEstado(estadoCocina,pedido)}</span></div>
                   <ol className="barra-pasos">
                     {pasos.map((paso, indice) => <li key={paso} className={`${indice <= pasosCompletados ? 'completado' : ''} ${indice === indicePaso ? 'actual' : ''}`}>
                       <span className="barra-paso-punto">{indice < pasosCompletados ? <Check size={11} /> : indice + 1}</span>
-                      <span>{nombreEstado(paso)}</span>
+                      <span>{etiquetaEstado(paso,pedido)}</span>
                     </li>)}
                   </ol>
                 </div>
+                {pedido.requiereCocina&&!finalizado(estadoCocina)&&<p><strong>Cocina:</strong> {['listo','en_reparto'].includes(pedido.estadoCocina)?'Comida lista':etiquetaEstado(pedido.estadoCocina,pedido)}</p>}
                 <div className="barra-lineas">
+                  {!pedido.requiereBarra&&<p>No hay bebidas para preparar.</p>}
+                  {pedido.barraLista&&<p><strong>Bebidas listas</strong></p>}
+                  {puedeMarcar&&<button type="button" className="cm-primary" disabled={guardandoBarra!==null} onClick={()=>void marcarBebidas(pedido.id)}>{guardandoBarra===pedido.id?'Guardando…':'Marcar bebidas listas'}</button>}
                   {lineas.map((linea) => <div className="barra-linea" key={linea.key}><span>{linea.cantidad}×</span><div><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</div><b>{euros(linea.subtotal)}</b></div>)}
                 </div>
                 <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div><div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver factura</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir factura</button></div></div>
@@ -344,7 +368,7 @@ const Barra: React.FC = () => {
           <div className="barra-factura-acciones"><button type="button" onClick={() => setFacturaId(null)}><X size={16} /> Cerrar</button><button type="button" className="principal" onClick={() => window.print()}><Printer size={16} /> Imprimir / Guardar PDF</button></div>
           <article className="barra-factura-hoja">
             <header className="barra-factura-cabecera"><div><p>LAS MESAS · CAFÉ &amp; BAR</p><h2>Factura del pedido</h2><span>Pintor Antonio Padrón, 59 · Las Mesas Bajas</span><span>+34 928 896 097</span></div><div className="barra-factura-numero"><small>N.º de pedido</small><strong>{factura.codigo || `#${factura.id}`}</strong><small>{fechaPedido(factura.fecha)}</small></div></header>
-            <div className="barra-factura-cliente"><div><small>Cliente</small><strong>{factura.cliente || 'Cliente de mostrador'}</strong></div>{factura.telefono && <div><small>Teléfono</small><strong>{factura.telefono}</strong></div>}<div><small>Servicio</small><strong>{factura.tipoEntrega === 'mesa' || factura.mesa ? (factura.mesa ? `Mesa ${factura.mesa.replace(/^mesa\s*/i, '')}` : 'Mesa') : 'A domicilio'}</strong></div>{factura.direccion && <div><small>Dirección</small><strong>{factura.direccion}</strong></div>}</div>
+            <div className="barra-factura-cliente"><div><small>Cliente</small><strong>{factura.cliente || 'Cliente de mostrador'}</strong></div>{factura.telefono && <div><small>Teléfono</small><strong>{factura.telefono}</strong></div>}<div><small>Servicio</small><strong>{etiquetaTipo(factura)}</strong></div>{tipoPedido(factura)==='domicilio' && factura.direccion && <div><small>Dirección</small><strong>{factura.direccion}</strong></div>}</div>
             <table className="barra-factura-tabla"><thead><tr><th>Artículo</th><th>Cant.</th><th>Precio</th><th>Importe</th></tr></thead><tbody>{articulosFactura.map((linea) => <tr key={linea.key}><td><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</td><td>{linea.cantidad}</td><td>{euros(linea.precio)}</td><td>{euros(linea.subtotal)}</td></tr>)}</tbody></table>
             <div className="barra-factura-total"><span>Total del pedido</span><strong>{euros(factura.total)}</strong></div>
             <footer className="barra-factura-pie"><Check size={15} /> Documento asociado al pedido {factura.codigo || `#${factura.id}`} · Pago: {nombreEstado(factura.estadoPago || 'pendiente')}</footer>
