@@ -237,18 +237,19 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         await pool.query(`alter table public.cocina_push_subscriptions
           add column if not exists paneles text[] not null default array['cocina']::text[]`);
         await pool.query(`alter table public.cocina_push_subscriptions add column if not exists device_id text`);
+        await pool.query('alter table public.cocina_push_subscriptions add column if not exists origen_host text');
         if (accion === 'registrar_push') {
           await pool.query(
-            `insert into public.cocina_push_subscriptions as push_actual (endpoint, subscription, paneles, device_id)
-             values ($1, $2::jsonb, array[$3]::text[], $4)
+            `insert into public.cocina_push_subscriptions as push_actual (endpoint, subscription, paneles, device_id, origen_host)
+             values ($1, $2::jsonb, array[$3]::text[], $4, $5)
              on conflict (endpoint) do update set
                subscription = excluded.subscription,
                paneles = case when $3 = any(push_actual.paneles)
                  then push_actual.paneles
                  else array_append(push_actual.paneles, $3) end,
-               device_id = excluded.device_id,
+               device_id = excluded.device_id, origen_host = excluded.origen_host,
                last_seen = now()`,
-            [endpoint, JSON.stringify(subscription), panelPush, deviceId],
+            [endpoint, JSON.stringify(subscription), panelPush, deviceId, (req.headers as Record<string, string | undefined>)?.host ?? null],
           );
           responder(res, { ok: true, activo: true });
         } else {

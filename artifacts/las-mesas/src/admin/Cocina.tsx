@@ -234,7 +234,7 @@ const Cocina: React.FC = () => {
     setPushMensaje('');
     try {
       const instalada = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
-      if (!instalada) throw new Error('En el iPad, abre esta página en Safari, pulsa Compartir y elige “Añadir a pantalla de inicio”. Después abre Cocina desde ese icono.');
+      if (/iPad|iPhone|iPod/i.test(navigator.userAgent) && !instalada) throw new Error('En el iPad, abre esta página en Safari, pulsa Compartir y elige “Añadir a pantalla de inicio”. Después abre Cocina desde ese icono.');
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
         throw new Error('Este iPad no admite notificaciones web. Actualiza iPadOS y abre Cocina desde la pantalla de inicio.');
       }
@@ -271,7 +271,7 @@ const Cocina: React.FC = () => {
       const data = await respuesta.json();
       if (!respuesta.ok) throw new Error(data?.error || 'No se pudieron guardar los avisos de este iPad.');
       setPushActivo(true);
-      setPushMensaje('La suscripción de este iPad quedó guardada. Falta autorizar y configurar el envío de notificaciones desde el servidor para que lleguen pedidos.');
+      setPushMensaje('Notificaciones activadas en este dispositivo.');
     } catch (error) {
       setPushMensaje(error instanceof Error ? error.message : 'No se pudieron activar los avisos push.');
     } finally {
@@ -339,10 +339,10 @@ const Cocina: React.FC = () => {
         <div className="cocina-brand"><ChefHat size={20} /><span>Las Mesas</span><i /> Cocina</div>
         <div className="cocina-top-actions">
           <button type="button" className={sonidoActivo ? 'sonido-activo' : ''} onClick={() => void alternarSonido()} aria-pressed={sonidoActivo}>
-            {sonidoActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{sonidoActivo ? 'Avisos activos' : 'Activar avisos'}</span>
+            {sonidoActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{sonidoActivo ? 'Sonido activo' : 'Activar sonido'}</span>
           </button>
           <button type="button" className={pushActivo ? 'sonido-activo' : ''} onClick={() => void alternarPush()} disabled={pushCargando} aria-pressed={pushActivo} aria-label={pushActivo ? 'Desactivar suscripción de avisos push' : 'Preparar avisos push'}>
-            {pushActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{pushCargando ? 'Configurando…' : pushActivo ? 'Suscripción guardada' : 'Preparar avisos push'}</span>
+            {pushActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{pushCargando ? 'Configurando…' : pushActivo ? 'Notificaciones activas' : 'Activar notificaciones'}</span>
           </button>
           <button type="button" onClick={() => void cargarPedidos()} disabled={cargando} aria-label="Actualizar pedidos">
             <RefreshCw size={16} className={cargando ? 'cocina-spin' : ''} /> <span>Actualizar</span>

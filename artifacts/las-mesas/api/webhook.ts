@@ -437,7 +437,7 @@ async function consultarNeon(sql: string, valores: unknown[] = []): Promise<any[
   }
 }
 
-export async function enviarAvisoPushCocina(pedidoClave: string): Promise<{
+export async function enviarAvisoPushCocina(pedidoClave: string, host?: string): Promise<{
   enviadas: number;
   fallidas: number;
   barra: boolean;
@@ -465,7 +465,11 @@ export async function enviarAvisoPushCocina(pedidoClave: string): Promise<{
     )`);
     await pool.query(`alter table public.cocina_push_subscriptions
       add column if not exists paneles text[] not null default array['cocina']::text[]`);
-    const resultado = await pool.query('select endpoint, subscription, paneles from public.cocina_push_subscriptions');
+    if (host) await pool.query('alter table public.cocina_push_subscriptions add column if not exists origen_host text');
+    const consulta = 'select endpoint, subscription, paneles from public.cocina_push_subscriptions';
+    const resultado = host
+      ? await pool.query(consulta + ' where origen_host = $1', [host])
+      : await pool.query(consulta);
     const envios = await Promise.allSettled((resultado.rows ?? []).map(async (fila: any) => {
       const subscription = typeof fila.subscription === 'string' ? JSON.parse(fila.subscription) : fila.subscription;
       const paneles = Array.isArray(fila.paneles) ? fila.paneles : ['cocina'];
@@ -611,7 +615,12 @@ async function notificarComanda(req: Req, res: Res): Promise<void> {
       return;
     }
 
-    const push = await enviarAvisoPushCocina(String(rows[0].id));
+        const host = (req.headers as Record<string, string | undefined>)?.host;
+    if (!host) {
+      res.status(400).json({ error: 'Falta el host del Preview.' });
+      return;
+    }
+    const push = await enviarAvisoPushCocina(String(rows[0].id), host);
     if (!push?.barra || !push.cocina || push.fallidas) {
       res.status(503).json({ error: 'Aviso incompleto.', push });
       return;
