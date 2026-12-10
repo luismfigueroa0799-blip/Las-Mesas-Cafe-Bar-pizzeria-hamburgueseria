@@ -1,3 +1,4 @@
+import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -115,6 +116,7 @@ const Cocina: React.FC = () => {
   const [ultimaActualizacion, setUltimaActualizacion] = useState<Date | null>(null);
   const [sonidoActivo, setSonidoActivo] = useState(false);
   const [pushActivo, setPushActivo] = useState(false);
+  const renovarPush=useRef(false);
   const [pushCargando, setPushCargando] = useState(false);
   const [pushPublicKey, setPushPublicKey] = useState('');
   const [pushMensaje, setPushMensaje] = useState('');
@@ -255,7 +257,12 @@ const Cocina: React.FC = () => {
       }
       const registro = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
       await navigator.serviceWorker.ready;
-      const suscripcionActual = await registro.pushManager.getSubscription();
+      let suscripcionActual = await registro.pushManager.getSubscription();
+      if(renovarPush.current&&suscripcionActual){
+        await suscripcionActual.unsubscribe();
+        suscripcionActual=null;
+      }
+      renovarPush.current=false;
       if (suscripcionActual && pushActivo) {
         const jsonActual = suscripcionActual.toJSON();
         const respuesta = await fetch('/api/admin-productos', {
@@ -394,6 +401,7 @@ const Cocina: React.FC = () => {
         </div>
 
         {avisoNuevo && <div className="cocina-aviso-nuevo" role="alert"><BellRing size={19} /><strong>{avisoNuevo}</strong><span>Revisa la tarjeta del pedido en la lista.</span><button type="button" onClick={() => setAvisoNuevo('')} aria-label="Cerrar aviso"><X size={17} /></button></div>}
+        <ProbarAviso panel="cocina" onRenovar={(caducado)=>{if(caducado)renovarPush.current=true;setPushActivo(false);}} />
         {pushMensaje && <div className={`cocina-error ${pushActivo ? 'cocina-info' : ''}`} role="status">{pushMensaje}</div>}
         {error && <div className="cocina-error" role="alert">{error}</div>}
         {cargando && !pedidos.length ? <div className="cocina-vacio"><RefreshCw className="cocina-spin" /> Cargando pedidos…</div> : null}

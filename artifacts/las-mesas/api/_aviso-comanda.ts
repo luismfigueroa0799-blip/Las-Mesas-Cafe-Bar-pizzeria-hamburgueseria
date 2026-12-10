@@ -109,3 +109,46 @@ export async function estadoAvisoDePanel(pool:any,endpoint:string,keys:any,panel
     throw e;
   }
 }
+
+type PanelAviso = EstacionComanda | 'camarero';
+/** A user-initiated test may only target their current paired browser. */
+export async function probarAvisoPanel(pool:any,input:unknown,panel:PanelAviso,deviceId:string,transporte=obtenerTransporte,env=process.env,esperaMs=0) {
+  const sub=validarSuscripcionCamarero(input);
+  if(!sub)return 'sin-registro';
+  const {VAPID_SUBJECT:subject,VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey}=env;
+  if(!subject||!publicKey||!privateKey)return 'sin-configurar';
+  const parametros=[sub.endpoint,deviceId,sub.keys.auth,sub.keys.p256dh];
+  let registro;
+  try {
+    const {rows:[row]} = panel==='camarero'
+      ? await pool.query(`select endpoint,subscription from public.camarero_push_subscriptions
+          where endpoint=$1 and device_id=$2 and subscription->'keys'->>'auth'=$3 and subscription->'keys'->>'p256dh'=$4`,parametros)
+      : await pool.query(`select endpoint,subscription from public.cocina_push_subscriptions s where endpoint=$1
+          and coalesce((to_jsonb(s)->'panel_device_ids')->>$5,to_jsonb(s)->>'device_id')=$2
+          and subscription->'keys'->>'auth'=$3 and subscription->'keys'->>'p256dh'=$4 and $5=any(paneles)`,[...parametros,panel]);
+    registro=row;
+  }catch(e){if((e as {code?:string})?.code==='42P01')return 'sin-registro';throw e;}
+  if(!registro)return 'sin-registro';
+  if(esperaMs)await new Promise(r=>setTimeout(r,esperaMs));
+  const nombre=panel==='cocina'?'Cocina':panel==='barra'?'Barra':'Camarero';
+  try {
+    await transporte().sendNotification(sub,JSON.stringify({
+      title:`Prueba de aviso · ${nombre}`,
+      body:'Las Mesas · Solo una prueba, no es una comanda.',
+      url:panel==='camarero'?'/camarero':`/admin/${panel}`,
+      tag:`las-mesas-prueba-${panel}`,
+    }),{vapidDetails:{subject,publicKey,privateKey},TTL:30,urgency:'high',timeout:3500});
+    console.info('[comandas] aviso de prueba aceptado:',panel);
+    return 'aceptado';
+  }catch(e){
+    const status=(e as {statusCode?:number})?.statusCode;
+    if(status===404||status===410){
+      const tabla=panel==='camarero'?'camarero_push_subscriptions':'cocina_push_subscriptions';
+      await pool.query(`delete from public.${tabla} where endpoint=$1 and subscription=$2::jsonb`,
+        [sub.endpoint,JSON.stringify(registro.subscription)]);
+      return 'caducado';
+    }
+    console.warn('[comandas] aviso de prueba rechazado:',panel,status??'sin-codigo');
+    return 'no-enviado';
+  }
+}

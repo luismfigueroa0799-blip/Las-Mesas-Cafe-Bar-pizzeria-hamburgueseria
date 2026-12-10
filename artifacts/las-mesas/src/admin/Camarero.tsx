@@ -1,3 +1,4 @@
+import { ProbarAviso } from './ProbarAviso';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Login from './Login';
 import InstalarPanel from './InstalarPanel';
@@ -113,6 +114,7 @@ export function ComandasPanel({panel, independiente=false, onNueva}: {panel:'adm
 }
 function AvisosRecogida(){
   const [aviso,setAviso]=useState(''),[activo,setActivo]=useState(false),[cargando,setCargando]=useState(false);
+  const renovarPush=useRef(false);
   async function activar(){
     if(cargando)return;
     setCargando(true);setAviso('');
@@ -128,7 +130,13 @@ function AvisosRecogida(){
       const sw=await navigator.serviceWorker.ready;
       const clave=String(config.pushPublicKey).replace(/-/g,'+').replace(/_/g,'/');
       const key=Uint8Array.from(atob(clave.padEnd(Math.ceil(clave.length/4)*4,'=')),c=>c.charCodeAt(0));
-      const sub=await sw.pushManager.getSubscription()??await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      let anterior=await sw.pushManager.getSubscription();
+      if(renovarPush.current&&anterior){
+        await anterior.unsubscribe();
+        anterior=null;
+      }
+      renovarPush.current=false;
+      const sub=anterior??await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
       await request(endpoint('camarero'),{accion:'activar_avisos',suscripcion:sub.toJSON()});
       setActivo(true);setAviso('Te avisaremos cuando Cocina o Barra tenga lista su parte.');
     }catch(e){setActivo(false);setAviso(e instanceof Error?e.message:'No se pudieron activar los avisos.');}
@@ -138,6 +146,7 @@ function AvisosRecogida(){
     <button className="cm-alt" type="button" disabled={cargando||activo} onClick={()=>void activar()}>
       {cargando?'Activando…':activo?'Avisos de recogida activos':'Activar avisos de recogida'}
     </button>
+    <ProbarAviso panel="camarero" onRenovar={(caducado)=>{if(caducado)renovarPush.current=true;setActivo(false);setAviso('');}} />
     {aviso&&<small role="status">{aviso}</small>}
   </div>;
 }
