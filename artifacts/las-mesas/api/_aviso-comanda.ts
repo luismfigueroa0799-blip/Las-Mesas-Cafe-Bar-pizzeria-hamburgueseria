@@ -90,3 +90,22 @@ export async function avisarRecogida(pool:any,aviso:Recogida,transporte=obtenerT
     throw e;
   }
 }
+
+/** Verify the browser's own subscription and the station's current paired device. */
+export async function estadoAvisoDePanel(pool:any,endpoint:string,keys:any,panel:EstacionComanda,deviceId:string) {
+  const sinRegistro={activo:false, reparar:false};
+  if(typeof keys?.auth!=='string'||typeof keys?.p256dh!=='string'||!keys.auth||!keys.p256dh)return sinRegistro;
+  try {
+    const {rows:[row]}=await pool.query(`
+      select coalesce((to_jsonb(s)->'panel_device_ids')->>$2,to_jsonb(s)->>'device_id') as dispositivo
+      from public.cocina_push_subscriptions s where endpoint=$1
+      and coalesce(to_jsonb(s)->'paneles','["cocina"]'::jsonb) ? $2::text
+      and subscription->'keys'->>'auth'=$3 and subscription->'keys'->>'p256dh'=$4
+    `,[endpoint,panel,keys.auth,keys.p256dh]);
+    if(!row)return sinRegistro;
+    return {activo:row.dispositivo===deviceId,reparar:row.dispositivo!==deviceId};
+  }catch(e){
+    if((e as {code?:string})?.code==='42P01')return sinRegistro;
+    throw e;
+  }
+}

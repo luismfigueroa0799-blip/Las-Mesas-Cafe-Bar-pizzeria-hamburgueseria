@@ -1,3 +1,4 @@
+import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -203,23 +204,15 @@ const Barra: React.FC = () => {
   }, [token, cargarPedidos]);
 
   useEffect(() => {
-    if (!token || !('serviceWorker' in navigator) || !('Notification' in window)) return;
-    if (localStorage.getItem('lasmesas-barra-push') !== 'activo' || Notification.permission !== 'granted') return;
-    let vigente = true;
-    const sincronizarSuscripcion = async () => {
-      const registro = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
-      await navigator.serviceWorker.ready;
-      const suscripcion = await registro.pushManager.getSubscription();
-      if (!suscripcion || !vigente) return;
-      const respuesta = await fetch('/api/admin-productos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ accion: 'registrar_push', panel: 'barra', subscription: suscripcion.toJSON() }),
-      });
-      if (respuesta.ok && vigente) setPushActivo(true);
-    };
-    void sincronizarSuscripcion().catch(() => undefined);
-    return () => { vigente = false; };
+    if (!token) return;
+    const controller = new AbortController();
+    setPushCargando(true);
+    const conservar = localStorage.getItem('lasmesas-barra-push') === 'activo';
+    void sincronizarAvisosPanel('barra', conservar, controller.signal)
+      .then((activo) => { if (!controller.signal.aborted) setPushActivo(activo); })
+      .catch(() => { if (!controller.signal.aborted) setPushMensaje('No se pudo verificar el aviso de Barra. Vuelve a abrir el panel o actívalo de nuevo.'); })
+      .finally(() => { if (!controller.signal.aborted) setPushCargando(false); });
+    return () => controller.abort();
   }, [token]);
 
   function salir() {
