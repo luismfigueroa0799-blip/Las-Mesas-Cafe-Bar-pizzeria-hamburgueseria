@@ -26,13 +26,9 @@ export function estadoPedido(p:PedidoOperativo):string {
 export function accionCocina(p:PedidoOperativo):{estado:EstadoOperativo;texto:string}|null {
   const e=p.estadoCocina||'pendiente';
   if(finalizado(e))return null;
-  if(e==='en_reparto')return {estado:'entregado',texto:tipoPedido(p)==='recogida'?'Marcar recogido':'Marcar entregado'};
+  if(e==='en_reparto')return null;
   if(estadoPedido(p)==='listo'){
-    const tipo=tipoPedido(p);
-    if(tipo==='mesa')return {estado:'servido',texto:'Marcar servido'};
-    if(tipo==='recogida')return {estado:'entregado',texto:'Marcar recogido'};
-    if(tipo==='domicilio')return {estado:'en_reparto',texto:'Sale a reparto'};
-    return null;
+    return tipoPedido(p)==='mesa' ? {estado:'servido',texto:'Marcar servido'} : null;
   }
   if(!p.requiereCocina)return null;
   if(e==='pendiente')return {estado:'confirmado',texto:'Confirmar pedido'};
@@ -43,4 +39,13 @@ export function accionCocina(p:PedidoOperativo):{estado:EstadoOperativo;texto:st
 export function etiquetaEstado(e:string,p:{tipoEntrega?:unknown;mesa?:unknown}){
   if(e==='entregado'&&tipoPedido(p)==='recogida')return 'Recogido';
   return ({pendiente:'Pendiente',confirmado:'Confirmado',preparando:'En preparación',listo:'Listo',servido:'Servido',en_reparto:'En reparto',entregado:'Entregado'} as Record<string,string>)[e]??'Pendiente';
+}
+
+export function accionBarra(p:PedidoOperativo):{estado:EstadoOperativo;texto:string}|null {
+  const tipo=tipoPedido(p);
+  if(tipo==='domicilio'&&p.estadoCocina==='en_reparto')return {estado:'entregado',texto:'Marcar entregado'};
+  if(estadoPedido(p)!=='listo')return null;
+  if(tipo==='domicilio')return {estado:'en_reparto',texto:'Sale a reparto'};
+  if(tipo==='recogida')return {estado:'entregado',texto:'Entregado al cliente'};
+  return null;
 }

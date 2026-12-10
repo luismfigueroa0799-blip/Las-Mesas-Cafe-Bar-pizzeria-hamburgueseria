@@ -1,6 +1,6 @@
 import { operarJornadas } from './_jornada-diaria.js';
 import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
-import { accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
+import { accionBarra, accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
 // API del panel de inventario (/admin/inventario).
 //
 //   GET   -> lista de productos con su disponibilidad
@@ -138,7 +138,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if (panelPush === 'barra' || panelPush === 'cocina') panelSolicitado = panelPush;
   }
   if (metodo === 'POST' && accion === 'actualizar_cocina') panelSolicitado = 'cocina';
-  if (metodo === 'POST' && accion === 'marcar_barra_lista') panelSolicitado = 'barra';
+  if (metodo === 'POST' && ['marcar_barra_lista','actualizar_entrega'].includes(accion)) panelSolicitado = 'barra';
   if (rol !== 'admin' && panelSolicitado && await autorizarDispositivo(req, panelSolicitado)) rol = panelSolicitado;
   if (!rol) {
     responder(res, { error: usuario ? 'Esta cuenta no está autorizada para usar los paneles' : 'El dispositivo no está autorizado.' }, usuario ? 403 : 401);
@@ -314,13 +314,14 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       }catch{responder(res,{error:'No se pudo guardar el estado de Barra.'},503);}
       return;
     }
-    if (accion === 'actualizar_cocina') {
-      if (!puedeEntrar(rol, 'cocina')) {
-        responder(res, { error: 'Solo Cocina o Administración puede cambiar el estado de preparación' }, 403);
+    if (accion === 'actualizar_cocina' || accion === 'actualizar_entrega') {
+      const panel = accion === 'actualizar_entrega' ? 'barra' : 'cocina';
+      if (!puedeEntrar(rol, panel)) {
+        responder(res, { error: 'Esta cuenta no tiene permiso para actualizar ese estado.' }, 403);
         return;
       }
-      if (!await autorizarDispositivo(req, 'cocina')) {
-        responder(res, { error: 'Este dispositivo no está autorizado para Cocina.' }, 403);
+      if (!await autorizarDispositivo(req, panel)) {
+        responder(res, { error: 'Este dispositivo no está autorizado para ese panel.' }, 403);
         return;
       }
       const id = Number(body.id);
@@ -346,7 +347,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           return;
         }
         const estadoActual = String(pedido.estado_cocina ?? 'pendiente').toLowerCase();
-        const accionPermitida=accionCocina({...pedido,tipoEntrega:pedido.tipo_entrega,estadoCocina:estadoActual});
+        const accionPermitida=(panel==='barra'?accionBarra:accionCocina)({...pedido,tipoEntrega:pedido.tipo_entrega,estadoCocina:estadoActual});
         if(accionPermitida?.estado!==siguiente){
           responder(res, { error: 'Ese cambio de estado no está permitido' }, 409);
           return;
@@ -354,8 +355,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         const actualizado = await pool.query(
           `update public.pedidos set estado_cocina = $2
            where id = $1 and estado_cocina = $3
-           and lower(btrim(coalesce(estado,''))) in ('pagado','paid') returning id, estado_cocina`,
-          [id, siguiente, estadoActual],
+           and lower(btrim(coalesce(estado,''))) in ('pagado','paid')
+           and (not $4::boolean or barra_listo is true) returning id, estado_cocina`,
+          [id, siguiente, estadoActual, panel === 'barra' && pedido.requiereBarra],
         );
         if (!actualizado.rows?.length) {
           responder(res, { error: 'El pedido cambió mientras lo actualizabas. Actualiza la lista.' }, 409);
