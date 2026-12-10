@@ -1,4 +1,4 @@
-import { avisarComanda, avisarRecogida, validarSuscripcionCamarero, type EstacionComanda } from './_aviso-comanda.js';
+import { avisarComanda, avisarRecogida, probarAvisoPanel, validarSuscripcionCamarero, type EstacionComanda } from './_aviso-comanda.js';
 import { origenDelMismoSitio, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
 import { baseCamarero, idDispositivoAutorizado } from './_staff-devices.js';
 
@@ -95,6 +95,9 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
     }
     let b=req.body;
     if(typeof b==='string'){try{b=JSON.parse(b);}catch{return send(400,{error:'Formato no válido.'});}}
+    if(panel==='camarero'&&b?.accion==='probar_push'){
+      return send(200,{estado:await probarAvisoPanel(pool,b.suscripcion,panel,device!,undefined,undefined,6000)});
+    }
     if(panel==='camarero'&&b?.accion==='activar_avisos'){
       const sub=validarSuscripcionCamarero(b.suscripcion);
       if(!sub)return send(400,{error:'No se pudo validar la suscripción de este navegador.'});
