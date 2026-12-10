@@ -1,3 +1,4 @@
+import SeguimientoPedido from './SeguimientoPedido';
 import Repartidor from './admin/Repartidor';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Redirect, Route, Switch, useLocation, useSearch } from 'wouter';
@@ -71,7 +72,7 @@ function timesForDate(date: string, horario: ConfiguracionHorario) {
 
 // Estado del aviso de pedido (confirmación o cancelación tras el pago).
 type AvisoPedido =
-  | { tipo: 'confirmado'; idPedido: string; codigo: string; total: string; articulos: { name: string; qty: number }[]; mesa?: string }
+  | { tipo: 'confirmado'; idPedido: string; codigo: string; total: string; articulos: { name: string; qty: number }[]; mesa?: string; enlaceSeguimiento?: string }
   | { tipo: 'cancelado' }
   | { tipo: 'error'; mensaje: string }
   | null;
@@ -308,6 +309,7 @@ function App() {
         } else {
           setAvisoPedido({
             tipo: 'confirmado',
+            enlaceSeguimiento: datos.seguimientoDisponible ? '/seguir-pedido#' + encodeURIComponent(sessionId) : undefined,
             idPedido: String(datos.idPedido ?? '').slice(-8).toUpperCase(),
             codigo,
             total: datos.total ?? '',
@@ -444,6 +446,7 @@ function App() {
   if (rutaActual === '/admin/jornada') return <PanelAcceso panel="admin"><JornadaDiaria /></PanelAcceso>;
   if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
   if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
+  if (rutaActual === '/seguir-pedido') return <SeguimientoPedido />;
   if (rutaActual === '/admin/repartidor') return <Repartidor />;
   if (esRutaBarra) return <PanelAcceso panel="barra"><Barra /></PanelAcceso>;
   if (esRutaCelebracionesAdmin) return <PanelAcceso panel="admin"><CelebracionesAdmin /></PanelAcceso>;
@@ -792,6 +795,7 @@ function App() {
                       <> {' '}{avisoPedido.articulos.map((a) => `${a.qty} × ${a.name}`).join(', ')}.</>
                     )}
                   </p>
+                  {avisoPedido.enlaceSeguimiento && <a className="confirmacion-seguimiento" href={avisoPedido.enlaceSeguimiento}>Seguir mi pedido</a>}
                 </div>
                 <button type="button" onClick={() => setAvisoPedido(null)} aria-label="Cerrar aviso">×</button>
               </>

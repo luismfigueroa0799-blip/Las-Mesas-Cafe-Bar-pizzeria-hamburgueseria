@@ -1,3 +1,7 @@
+import { Pool } from 'pg';
+import { tipoPedido } from './_pedido-operativo.js';
+
+let seguimientoPool: Pool | undefined;
 // Consulta una sesión de Stripe para confirmar que el pago se completó.
 // Se usa en la página de retorno para mostrar la confirmación del pedido.
 //
@@ -88,6 +92,30 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return;
     }
 
+    if (param(req, 'vista') === 'seguimiento') {
+      if (req.method !== 'POST' || datos.payment_status !== 'paid') {
+        responder(res, { error: 'El pedido todavía no tiene un pago confirmado.' }, 404);
+        return;
+      }
+      const id = String(datos.metadata?.pedido_id ?? '');
+      const tipo = tipoPedido({ tipoEntrega: datos.metadata?.tipo_entrega ?? datos.metadata?.tipoEntrega ?? datos.metadata?.modo_entrega ?? datos.metadata?.tipo });
+      if (!/^\d+$/.test(id) || tipo !== 'domicilio') {
+        responder(res, { error: 'El seguimiento está disponible para pedidos a domicilio.' }, 404);
+        return;
+      }
+      const connectionString = entorno().DATABASE_URL ?? entorno().NEON_DATABASE_URL;
+      if (!connectionString) { responder(res, { error: 'Seguimiento temporalmente no disponible.' }, 503); return; }
+      seguimientoPool ??= new Pool({ connectionString, max: 2, connectionTimeoutMillis: 5000 });
+      const resultado = await seguimientoPool.query(
+        'select id_pedido, estado_cocina from public.pedidos where id = $1',
+        [id],
+      );
+      const pedido = resultado.rows[0];
+      if (!pedido) { responder(res, { error: 'Pedido no encontrado.' }, 404); return; }
+      responder(res, { codigo: pedido.id_pedido, estado: pedido.estado_cocina });
+      return;
+    }
+
     const pagado = datos.payment_status === 'paid' || datos.status === 'complete';
     let articulos: unknown = [];
     try {
@@ -104,6 +132,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       moneda: datos.currency ?? 'eur',
       correo: datos.customer_details?.email ?? datos.customer_email ?? '',
       articulos,
+      seguimientoDisponible: datos.payment_status === 'paid' && /^\d+$/.test(String(datos.metadata?.pedido_id ?? '')) &&
+        tipoPedido({ tipoEntrega: datos.metadata?.tipo_entrega ?? datos.metadata?.tipoEntrega ?? datos.metadata?.modo_entrega ?? datos.metadata?.tipo }) === 'domicilio',
       modoRecogida: datos.metadata?.modoRecogida ?? 'recogida',
       mesa: datos.metadata?.mesa ?? '',
       fecha: datos.created ? new Date(datos.created * 1000).toISOString() : '',
