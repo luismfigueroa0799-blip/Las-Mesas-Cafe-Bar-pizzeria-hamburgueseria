@@ -58,6 +58,10 @@ function Ronda({row,panel,onAction,busy}: {row:Comanda;panel:Panel;onAction:(r:C
     <strong>{mesaLabel(row.mesa)} · {fecha.format(new Date(row.creada_en))}</strong>
     <p>{row.servida_en?'Servida':esEstacion?(propia?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
     <ul>{row.lineas.map((x,i)=><li key={i}><span>{x.cantidad} × {x.nombre}</span></li>)}</ul>
+    {panel==='camarero'&&!row.servida_en&&<div aria-live="polite">
+      {row.cocina_listo===true&&<strong>Recoge la comida en Cocina. </strong>}
+      {row.barra_listo===true&&<strong>Recoge las bebidas en Barra.</strong>}
+    </div>}
     {!esEstacion&&<p><b>{moneda(row.total_cent)}</b>{' · La comanda no registra cobros'}</p>}
     {((esEstacion&&propia===false)||(panel==='camarero'&&!row.servida_en&&listo(row)))&&
       <button type="button" className="cm-primary" disabled={busy} onClick={()=>onAction(row)}>{esEstacion?'Marcar lista':'Marcar servida'}</button>}
@@ -107,10 +111,49 @@ export function ComandasPanel({panel, independiente=false, onNueva}: {panel:'adm
       <div className="cm-rondas">{rows.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} />)}</div>}
   </section>;
 }
+function AvisosRecogida(){
+  const [aviso,setAviso]=useState(''),[activo,setActivo]=useState(false),[cargando,setCargando]=useState(false);
+  async function activar(){
+    if(cargando)return;
+    setCargando(true);setAviso('');
+    try{
+      if(!('serviceWorker' in navigator)||!('Notification' in window)||!('PushManager' in window)){
+        throw new Error('Para recibir avisos en iPhone, instala Camarero desde Safari y ábrelo desde su icono.');
+      }
+      const permiso=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+      if(permiso!=='granted') throw new Error('Permite las notificaciones de Camarero en los ajustes del dispositivo.');
+      const config=await request(endpoint('camarero')+'&avisos=1');
+      if(!config.pushPublicKey)throw new Error('Los avisos no están disponibles en este momento.');
+      await navigator.serviceWorker.register('/service-worker.js',{scope:'/'});
+      const sw=await navigator.serviceWorker.ready;
+      const clave=String(config.pushPublicKey).replace(/-/g,'+').replace(/_/g,'/');
+      const key=Uint8Array.from(atob(clave.padEnd(Math.ceil(clave.length/4)*4,'=')),c=>c.charCodeAt(0));
+      const sub=await sw.pushManager.getSubscription()??await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      await request(endpoint('camarero'),{accion:'activar_avisos',suscripcion:sub.toJSON()});
+      setActivo(true);setAviso('Te avisaremos cuando Cocina o Barra tenga lista su parte.');
+    }catch(e){setActivo(false);setAviso(e instanceof Error?e.message:'No se pudieron activar los avisos.');}
+    finally{setCargando(false);}
+  }
+  return <div>
+    <button className="cm-alt" type="button" disabled={cargando||activo} onClick={()=>void activar()}>
+      {cargando?'Activando…':activo?'Avisos de recogida activos':'Activar avisos de recogida'}
+    </button>
+    {aviso&&<small role="status">{aviso}</small>}
+  </div>;
+}
 function TomarComanda(){
   const {rows,error,cargando,refresh}=useComandas('camarero');
   const [pending,setPending]=useState<Pendiente|null>(()=>leerPendiente());
-  const [mesa,setMesa]=useState(()=>leerPendiente()?.mesa??0);
+  const [mesa,setMesa]=useState(()=>{
+    const destino=Number(new URLSearchParams(location.search).get('mesa'));
+    return leerPendiente()?.mesa??(mesas.includes(destino)?destino:0);
+  });
+  const rondasSeccion=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{
+    if(location.hash==='#comandas-mesa'&&!cargando&&!leerPendiente()){
+      rondasSeccion.current?.scrollIntoView({block:'start'});
+    }
+  },[cargando]);
   const [drafts,setDrafts]=useState<Record<number,Record<string,number>>>({}),[catalogo,setCatalogo]=useState<Articulo[]>([]),[buscar,setBuscar]=useState('');
   const [aviso,setAviso]=useState(''),[busy,setBusy]=useState(false),[errorCarta,setErrorCarta]=useState('');
   const locked=useRef(false);
@@ -155,6 +198,7 @@ function TomarComanda(){
   }
   return <main className="cm-pagina cm-panel">
     <header className="cm-head"><div><small>LAS MESAS · CAMARERO</small><h1>{mesa?mesaLabel(mesa):'Elige mesa'}</h1></div><InstalarPanel panel="camarero" className="cm-alt" /></header>
+    <AvisosRecogida />
     {(aviso||error)&&<p role="status" className="cm-aviso">{aviso||error}</p>}
     {!mesa?<div className="cm-mesas" aria-label="Nueve mesas">{mesas.map(n=>{
       const lista=rows.some(r=>r.mesa===n&&!r.servida_en&&listo(r));
@@ -169,7 +213,7 @@ function TomarComanda(){
         return lista.length>0&&<section key={est} className="cm-productos"><h2>{est==='cocina'?'Para comer':'Para beber'}</h2><ul>{lista.map(p=><li key={p.id}><div><strong>{p.nombre}</strong><small>{moneda(p.precioCent)}</small></div><div className="cm-controls"><button className="cm-alt" type="button" disabled={busy||!!pending||!(draft[p.id]>0)} aria-label={'Quitar '+p.nombre} onClick={()=>cambiar(p.id,-1)}>−</button><b aria-label={'Cantidad de '+p.nombre}>{draft[p.id]||0}</b><button className="cm-alt" type="button" disabled={busy||!!pending||draft[p.id]>=20} aria-label={'Añadir '+p.nombre} onClick={()=>cambiar(p.id,1)}>+</button></div></li>)}</ul></section>;
       })}
       <div className="cm-envio"><div><strong>{pending?'Envío pendiente':moneda(subtotal)}</strong><small>{pending?'Reintento seguro':items.reduce((a,x)=>a+x.cantidad,0)+' uds. · Sin cobro'}</small></div><button className="cm-primary" type="button" disabled={busy||(!pending&&!items.length)||!!error} onClick={()=>void submit()}>{busy?'Un momento…':pending?'Reintentar envío':'Enviar comanda'}</button></div>
-      <h2>Comandas de esta mesa</h2>
+      <h2 id="comandas-mesa" ref={rondasSeccion}>Comandas de esta mesa</h2>
       {cargando&&<p>Cargando…</p>}
       <div className="cm-rondas">{abiertas.map(r=><Ronda key={r.id} row={r} panel="camarero" busy={busy} onAction={r=>void marcar(r)} />)}</div>
     </>}

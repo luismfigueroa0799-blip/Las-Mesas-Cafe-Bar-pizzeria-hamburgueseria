@@ -108,6 +108,10 @@ export async function prepararTablasCamarero(): Promise<void> {
           creada_en timestamptz not null default now(),
           check (cocina_listo is not null or barra_listo is not null)
         )`);
+        await cx.query(`create table if not exists public.camarero_push_subscriptions (
+          endpoint text primary key, device_id text not null unique references public.camarero_devices(device_id),
+          subscription jsonb not null
+        )`);
         await cx.query('create index if not exists camarero_comandas_fecha_idx on public.camarero_comandas (creada_en desc)');
         await cx.query('commit');
       } catch (e) { await cx.query('rollback'); throw e; }
