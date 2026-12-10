@@ -92,14 +92,19 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return;
     }
 
+    const idNeon = String(datos.metadata?.pedido_id ?? '');
+    const codigoStripe = String(datos.metadata?.order_code ?? datos.metadata?.codigo_pedido ?? '').trim();
+    const esDomicilio = [datos.metadata?.tipo_entrega, datos.metadata?.tipoEntrega, datos.metadata?.modo_entrega, datos.metadata?.tipo]
+      .map(tipoEntrega => tipoPedido({ tipoEntrega }))
+      .find(tipo => tipo !== 'sin-tipo') === 'domicilio';
+    const seguimientoDisponible = datos.payment_status === 'paid' && esDomicilio &&
+      (/^\d+$/.test(idNeon) || Boolean(codigoStripe));
     if (param(req, 'vista') === 'seguimiento') {
       if (req.method !== 'POST' || datos.payment_status !== 'paid') {
         responder(res, { error: 'El pedido todavía no tiene un pago confirmado.' }, 404);
         return;
       }
-      const id = String(datos.metadata?.pedido_id ?? '');
-      const tipo = tipoPedido({ tipoEntrega: datos.metadata?.tipo_entrega ?? datos.metadata?.tipoEntrega ?? datos.metadata?.modo_entrega ?? datos.metadata?.tipo });
-      if (!/^\d+$/.test(id) || tipo !== 'domicilio') {
+      if (!seguimientoDisponible) {
         responder(res, { error: 'El seguimiento está disponible para pedidos a domicilio.' }, 404);
         return;
       }
@@ -107,8 +112,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       if (!connectionString) { responder(res, { error: 'Seguimiento temporalmente no disponible.' }, 503); return; }
       seguimientoPool ??= new Pool({ connectionString, max: 2, connectionTimeoutMillis: 5000 });
       const resultado = await seguimientoPool.query(
-        'select id_pedido, estado_cocina from public.pedidos where id = $1',
-        [id],
+        `select id_pedido, estado_cocina from public.pedidos
+         where ($1::bigint is not null and id = $1) or ($2 <> '' and id_pedido = $2)
+         order by (id = $1) desc nulls last limit 1`,
+        [/^\d+$/.test(idNeon) ? idNeon : null, codigoStripe],
       );
       const pedido = resultado.rows[0];
       if (!pedido) { responder(res, { error: 'Pedido no encontrado.' }, 404); return; }
@@ -132,8 +139,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       moneda: datos.currency ?? 'eur',
       correo: datos.customer_details?.email ?? datos.customer_email ?? '',
       articulos,
-      seguimientoDisponible: datos.payment_status === 'paid' && /^\d+$/.test(String(datos.metadata?.pedido_id ?? '')) &&
-        tipoPedido({ tipoEntrega: datos.metadata?.tipo_entrega ?? datos.metadata?.tipoEntrega ?? datos.metadata?.modo_entrega ?? datos.metadata?.tipo }) === 'domicilio',
+      seguimientoDisponible,
       modoRecogida: datos.metadata?.modoRecogida ?? 'recogida',
       mesa: datos.metadata?.mesa ?? '',
       fecha: datos.created ? new Date(datos.created * 1000).toISOString() : '',

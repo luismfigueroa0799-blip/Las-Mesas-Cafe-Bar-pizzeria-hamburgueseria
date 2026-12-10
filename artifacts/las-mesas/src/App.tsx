@@ -257,10 +257,7 @@ function App() {
   // El ref evita que este efecto se repita en cada render: clearCart cambia de
   // identidad en cada render y lo usaba como dependencia, lo que vaciaba el
   // carrito y hacia que el pedido se enviara con total 0 e items vacios.
-  const confirmacionHecha = useRef(false);
   useEffect(() => {
-    if (confirmacionHecha.current) return;
-    confirmacionHecha.current = true;
     const params = new URLSearchParams(window.location.search);
     const estado = params.get('pedido');
     const sessionId = params.get('session_id');
@@ -320,12 +317,12 @@ function App() {
           });
         }
         clearCart();
+        window.history.replaceState({}, '', urlLimpia());
       } catch {
         if (vigente) setAvisoPedido({ tipo: 'error', mensaje: 'No hemos podido confirmar el pago.' });
       }
     })();
 
-    window.history.replaceState({}, '', urlLimpia());
     return () => {
       vigente = false;
     };
