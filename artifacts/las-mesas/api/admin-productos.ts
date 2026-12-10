@@ -1,6 +1,7 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { operarJornadas } from './_jornada-diaria.js';
 import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
-import { accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
+import { accionBarra, accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
 // API del panel de inventario (/admin/inventario).
 //
 //   GET   -> lista de productos con su disponibilidad
@@ -118,6 +119,35 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
   const cuerpo = metodo === 'POST' ? leerCuerpo(req) : {};
+  if (req.query?.vista === 'repartidor') {
+    const permiso = String(cuerpo.permiso ?? '');
+    const accion = cuerpo.accion;
+    if (metodo !== 'POST' || !/^[a-f0-9]{64}$/.test(permiso) || (accion !== 'ver' && accion !== 'entregar')) {
+      responder(res, { error: 'Enlace de reparto inválido.' }, 400);
+      return;
+    }
+    try {
+      const pool = await poolDeNeon();
+      if (!pool) { responder(res, { error: 'Reparto no disponible.' }, 503); return; }
+      const hash = createHash('sha256').update(permiso).digest('hex');
+      const filtro = "reparto_token_hash=$1 and reparto_expira>now() and estado_cocina in ('en_reparto','entregado')";
+      if (accion === 'entregar') {
+        await pool.query(
+          "update public.pedidos set estado_cocina='entregado' where " + filtro + " and estado_cocina='en_reparto'",
+          [hash],
+        );
+      }
+      const { rows } = await pool.query(
+        'select id_pedido as codigo, direccion, estado_cocina as estado from public.pedidos where ' + filtro,
+        [hash],
+      );
+      if (!rows.length) { responder(res, { error: 'Este enlace ha caducado o ya no está disponible.' }, 404); return; }
+      responder(res, { pedido: rows[0] });
+    } catch {
+      responder(res, { error: 'No se pudo consultar el reparto.' }, 503);
+    }
+    return;
+  }
   const accion = String(cuerpo.accion ?? '').toLowerCase();
   const vistaPedidos = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
   const vistaCelebraciones = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
@@ -138,7 +168,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if (panelPush === 'barra' || panelPush === 'cocina') panelSolicitado = panelPush;
   }
   if (metodo === 'POST' && accion === 'actualizar_cocina') panelSolicitado = 'cocina';
-  if (metodo === 'POST' && accion === 'marcar_barra_lista') panelSolicitado = 'barra';
+  if (metodo === 'POST' && ['marcar_barra_lista','actualizar_entrega'].includes(accion)) panelSolicitado = 'barra';
   if (rol !== 'admin' && panelSolicitado && await autorizarDispositivo(req, panelSolicitado)) rol = panelSolicitado;
   if (!rol) {
     responder(res, { error: usuario ? 'Esta cuenta no está autorizada para usar los paneles' : 'El dispositivo no está autorizado.' }, usuario ? 403 : 401);
@@ -314,13 +344,14 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       }catch{responder(res,{error:'No se pudo guardar el estado de Barra.'},503);}
       return;
     }
-    if (accion === 'actualizar_cocina') {
-      if (!puedeEntrar(rol, 'cocina')) {
-        responder(res, { error: 'Solo Cocina o Administración puede cambiar el estado de preparación' }, 403);
+    if (accion === 'actualizar_cocina' || accion === 'actualizar_entrega') {
+      const panel = accion === 'actualizar_entrega' ? 'barra' : 'cocina';
+      if (!puedeEntrar(rol, panel)) {
+        responder(res, { error: 'Esta cuenta no tiene permiso para actualizar ese estado.' }, 403);
         return;
       }
-      if (!await autorizarDispositivo(req, 'cocina')) {
-        responder(res, { error: 'Este dispositivo no está autorizado para Cocina.' }, 403);
+      if (!await autorizarDispositivo(req, panel)) {
+        responder(res, { error: 'Este dispositivo no está autorizado para ese panel.' }, 403);
         return;
       }
       const id = Number(body.id);
@@ -346,22 +377,29 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           return;
         }
         const estadoActual = String(pedido.estado_cocina ?? 'pendiente').toLowerCase();
-        const accionPermitida=accionCocina({...pedido,tipoEntrega:pedido.tipo_entrega,estadoCocina:estadoActual});
+        const accionPermitida=(panel==='barra'?accionBarra:accionCocina)({...pedido,tipoEntrega:pedido.tipo_entrega,estadoCocina:estadoActual});
         if(accionPermitida?.estado!==siguiente){
           responder(res, { error: 'Ese cambio de estado no está permitido' }, 409);
           return;
         }
+        const permiso = siguiente === 'en_reparto' ? randomBytes(32).toString('hex') : null;
+        if (permiso) {
+          await pool.query('alter table public.pedidos add column if not exists reparto_token_hash text, add column if not exists reparto_expira timestamptz');
+        }
+        const asignacion = permiso ? ", reparto_token_hash = $5, reparto_expira = now() + interval '24 hours'" : '';
+        const valores = [id, siguiente, estadoActual, panel === 'barra' && pedido.requiereBarra];
         const actualizado = await pool.query(
-          `update public.pedidos set estado_cocina = $2
+          `update public.pedidos set estado_cocina = $2${asignacion}
            where id = $1 and estado_cocina = $3
-           and lower(btrim(coalesce(estado,''))) in ('pagado','paid') returning id, estado_cocina`,
-          [id, siguiente, estadoActual],
+           and lower(btrim(coalesce(estado,''))) in ('pagado','paid')
+           and (not $4::boolean or barra_listo is true) returning id, estado_cocina`,
+          permiso ? [...valores, createHash('sha256').update(permiso).digest('hex')] : valores,
         );
         if (!actualizado.rows?.length) {
           responder(res, { error: 'El pedido cambió mientras lo actualizabas. Actualiza la lista.' }, 409);
           return;
         }
-        responder(res, { ok: true, id, estadoCocina: siguiente });
+        responder(res, { ok: true, id, estadoCocina: siguiente, ...(permiso ? { permisoReparto: permiso } : {}) });
       } catch (error) {
         g.console?.error?.('[admin] no se pudo actualizar el estado de cocina:', error);
         responder(res, { error: 'No se pudo actualizar el pedido' }, 502);

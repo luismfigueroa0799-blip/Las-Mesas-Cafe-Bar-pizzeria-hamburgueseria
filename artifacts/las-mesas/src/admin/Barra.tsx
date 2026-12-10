@@ -1,6 +1,6 @@
 import { diaOperativo } from './dia-operativo';
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
-import { etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
+import { accionBarra, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
 import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
@@ -255,6 +255,29 @@ const Barra: React.FC = () => {
     finally{setGuardandoBarra(null);}
   }
 
+  const [enlaceReparto, setEnlaceReparto] = useState('');
+
+  async function actualizarEntrega(id: number, estado: string) {
+    if (guardandoBarra !== null) return;
+    setGuardandoBarra(id);
+    try {
+      const respuesta = await fetch('/api/admin-productos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ accion: 'actualizar_entrega', id, estado_cocina: estado }),
+      });
+      const datos = await respuesta.json();
+      if (!respuesta.ok) throw new Error(datos.error || 'No se pudo actualizar la entrega.');
+      setPedidos(items => items.map(p => p.id === id ? { ...p, estadoCocina: datos.estadoCocina } : p));
+      if (datos.permisoReparto) setEnlaceReparto(window.location.origin + '/admin/repartidor#' + datos.permisoReparto);
+      setError('');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'No se pudo actualizar la entrega.');
+    } finally {
+      setGuardandoBarra(null);
+    }
+  }
+
   const filtrados = useMemo(() => pedidosDia.filter((pedido) => {
     const texto = busqueda.trim().toLowerCase();
     const coincideTexto = !texto || [pedido.codigo, pedido.cliente, pedido.telefono, pedido.direccion, ...pedido.productos.map((item) => item.nombre ?? item.name ?? '')]
@@ -295,6 +318,11 @@ const Barra: React.FC = () => {
       </header>
 
       <section className="barra-contenido">
+        {enlaceReparto && <div className="barra-push-mensaje activo" role="status">
+          <strong>Enlace privado del repartidor</strong>
+          <input aria-label="Enlace privado del repartidor" readOnly value={enlaceReparto} onFocus={event => event.currentTarget.select()} />
+          <button type="button" className="cm-primary" onClick={() => void navigator.clipboard.writeText(enlaceReparto).catch(() => undefined)}>Copiar enlace</button>
+        </div>}
         <div className="barra-heading">
           <div><span className="barra-eyebrow"><FileText size={15} /> Control de pedidos pagados</span><h1>Comandas de barra</h1><p>Se muestran cuando Stripe confirma el pago.</p></div>
           <div className={`barra-live ${error ? 'sin-conexion' : actualizada ? 'conectado' : 'conectando'}`} role="status" aria-live="polite"><span />{error ? 'Sin conexión con los pedidos' : actualizada ? 'Conectado · sincronizado cada 3 segundos' : 'Conectando con los pedidos…'}{actualizada && <small>Actualizada {new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(actualizada)}</small>}</div>
@@ -341,6 +369,7 @@ const Barra: React.FC = () => {
             const pasos=tipo==='mesa'?['pendiente','confirmado','preparando','listo','servido']
               :tipo==='recogida'?['pendiente','confirmado','preparando','listo','entregado']
               :['pendiente','confirmado','preparando','listo','en_reparto','entregado'];
+            const entrega = accionBarra(pedido);
             const puedeMarcar=pedido.requiereBarra&&!pedido.barraLista&&!finalizado(estadoCocina)&&estadoCocina!=='en_reparto';
             const indicePaso = pasos.indexOf(estadoCocina);
             const pasosCompletados = indicePaso < 0 && (estadoCocina === 'servido' || estadoCocina === 'entregado')
@@ -369,6 +398,7 @@ const Barra: React.FC = () => {
                   {puedeMarcar&&<button type="button" className="cm-primary" disabled={guardandoBarra!==null} onClick={()=>void marcarBebidas(pedido.id)}>{guardandoBarra===pedido.id?'Guardando…':'Marcar bebidas listas'}</button>}
                   {lineas.map((linea) => <div className="barra-linea" key={linea.key}><span>{linea.cantidad}×</span><div><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</div><b>{euros(linea.subtotal)}</b></div>)}
                 </div>
+                {entrega && <button type="button" className="cm-primary" disabled={guardandoBarra !== null} onClick={() => void actualizarEntrega(pedido.id, entrega.estado)}>{guardandoBarra === pedido.id ? 'Guardando…' : entrega.texto}</button>}
                 <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div><div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver factura</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir factura</button></div></div>
               </article>
             );
