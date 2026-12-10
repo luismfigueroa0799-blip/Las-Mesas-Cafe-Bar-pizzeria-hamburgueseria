@@ -3,6 +3,10 @@
   "outputDirectory": "dist/public",
   "rewrites": [
     {
+      "source": "/api/notificar-comanda",
+      "destination": "/api/webhook?__endpoint=notificar-comanda"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     },
