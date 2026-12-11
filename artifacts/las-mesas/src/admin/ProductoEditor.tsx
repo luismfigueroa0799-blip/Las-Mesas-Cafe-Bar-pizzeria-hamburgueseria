@@ -10,7 +10,7 @@ import { CATEGORIES } from '@/products';
  * Los campos son: nombre, descripcion, precio, imagen y categoria.
  *
  * La imagen se sube desde el dispositivo (galeria o camara del movil) a
- * Vercel Blob: se elige el fichero, se reduce en el navegador y se sube.
+ * Cloudinary: se elige el fichero, se reduce en el navegador y se sube.
  * La url que devuelve el servidor es la que se guarda en image_url.
  */
 
@@ -34,8 +34,8 @@ interface Props {
   onCerrar: () => void;
 }
 
-/** Ancho maximo de la imagen que se sube (se reduce en el navegador). */
-const ANCHO_MAXIMO = 1600;
+/** Lado máximo de la imagen que se sube (se reduce en el navegador). */
+const LADO_MAXIMO = 1600;
 /** Peso de la imagen ya reducida. */
 const CALIDAD = 0.88;
 
@@ -54,7 +54,7 @@ const vacio = (): ProductoEditor => ({
  * Lee la imagen del dispositivo y la reduce para que pese poco (las fotos de
  * movil pueden pesar 5 MB) y para que la carta cargue rapido.
  */
-async function reducirImagen(fichero: File): Promise<{ base64: string; previa: string }> {
+async function reducirImagen(fichero: File): Promise<string> {
   const url = URL.createObjectURL(fichero);
   try {
     const img = await new Promise<HTMLImageElement>((resolver, rechazar) => {
@@ -64,9 +64,9 @@ async function reducirImagen(fichero: File): Promise<{ base64: string; previa: s
       imagen.src = url;
     });
 
-    const escala = Math.min(1, ANCHO_MAXIMO / (img.naturalWidth || ANCHO_MAXIMO));
-    const ancho = Math.max(1, Math.round((img.naturalWidth || ANCHO_MAXIMO) * escala));
-    const alto = Math.max(1, Math.round((img.naturalHeight || ANCHO_MAXIMO) * escala));
+    const escala = Math.min(1, LADO_MAXIMO / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const ancho = Math.max(1, Math.round((img.naturalWidth || LADO_MAXIMO) * escala));
+    const alto = Math.max(1, Math.round((img.naturalHeight || LADO_MAXIMO) * escala));
 
     const lienzo = document.createElement('canvas');
     lienzo.width = ancho;
@@ -77,8 +77,7 @@ async function reducirImagen(fichero: File): Promise<{ base64: string; previa: s
     ctx.fillRect(0, 0, ancho, alto);
     ctx.drawImage(img, 0, 0, ancho, alto);
 
-    const dataUrl = lienzo.toDataURL('image/jpeg', CALIDAD);
-    return { base64: dataUrl, previa: dataUrl };
+    return lienzo.toDataURL('image/jpeg', CALIDAD);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -90,6 +89,7 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
   const [guardando, setGuardando] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
+  const [fotoSubida, setFotoSubida] = useState(false);
   const [previa, setPrevia] = useState<string>('');
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
   const inputFichero = useRef<HTMLInputElement>(null);
@@ -97,6 +97,7 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
   useEffect(() => {
     setDatos(producto ?? vacio());
     setPrevia(producto?.imagen ?? '');
+    setFotoSubida(false);
     setError('');
     setConfirmarBorrado(false);
   }, [producto]);
@@ -127,12 +128,11 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
   /** Elegir imagen del dispositivo, reducirla y subirla al almacen. */
   async function elegirImagen(e: React.ChangeEvent<HTMLInputElement>) {
     const fichero = e.target.files?.[0];
-    if (!fichero) return;
+    if (!fichero || subiendo || guardando) return;
     setSubiendo(true);
     setError('');
     try {
-      const { base64, previa: vista } = await reducirImagen(fichero);
-      setPrevia(vista);
+      const base64 = await reducirImagen(fichero);
 
       const r = await fetch('/api/admin/upload', {
         method: 'POST',
@@ -146,11 +146,12 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
       } catch {
         /* respuesta no json */
       }
-      if (!r.ok) {
+      if (!r.ok || typeof respuesta?.url !== 'string' || !respuesta.url.startsWith('https://')) {
         throw new Error(respuesta?.error ?? 'No se pudo subir la imagen');
       }
       setDatos((previo) => ({ ...previo, imagen: respuesta.url }));
       setPrevia(respuesta.url);
+      setFotoSubida(true);
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -163,6 +164,7 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
   function quitarImagen() {
     setDatos((previo) => ({ ...previo, imagen: null }));
     setPrevia('');
+    setFotoSubida(false);
   }
 
   async function guardar(e: React.FormEvent) {
@@ -286,6 +288,7 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
                     type="button"
                     className="admin-imagen-quitar"
                     onClick={quitarImagen}
+                    disabled={subiendo || guardando}
                     aria-label="Quitar la imagen"
                   >
                     <Trash2 size={15} />
@@ -307,16 +310,13 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
                   className="admin-input-fichero"
                   onChange={(e) => void elegirImagen(e)}
                   data-testid="input-producto-imagen"
+                  disabled={subiendo || guardando}
                 />
-                <label
-                  htmlFor="input-producto-imagen"
+                <button
+                  type="button"
                   className="admin-boton admin-boton-claro admin-boton-fichero"
-                  onClick={(e) => {
-                    // El label ya abre el input, pero lo assuremos: si el
-                    // navegador no lo hace, lo abrimos nosotros.
-                    e.preventDefault();
-                    inputFichero.current?.click();
-                  }}
+                  disabled={subiendo || guardando}
+                  onClick={() => inputFichero.current?.click()}
                 >
                   {subiendo ? (
                     <>
@@ -327,10 +327,9 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
                       <ImagePlus size={16} /> {previa ? 'Cambiar imagen' : 'Subir imagen'}
                     </>
                   )}
-                </label>
-                <small className="admin-pista">
-                  Se elige desde la galeria o la camara del movil. La imagen se
-                  reduce y se guarda en el almacen de Vercel.
+                </button>
+                <small className="admin-pista" role="status">
+                  {fotoSubida ? 'Foto subida. Pulsa Guardar para aplicarla.' : 'Elige una foto desde tu dispositivo.'}
                 </small>
               </div>
             </div>
