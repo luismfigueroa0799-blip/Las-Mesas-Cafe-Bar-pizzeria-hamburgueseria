@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   var perfiles = {
+    web: { name: 'Las Mesas Café Bar', manifest: '/pwa/las-mesas.webmanifest', icon: '/pwa/las-mesas-192.png' },
     admin: { name: 'Administración Las Mesas', manifest: '/pwa/admin.webmanifest', icon: '/pwa/admin-192.png' },
     camarero: { name: 'Camarero', manifest: '/pwa/camarero.webmanifest', icon: '/pwa/camarero-192.png' },
     barra: { name: 'Barra', manifest: '/pwa/barra.webmanifest', icon: '/pwa/barra-192.png' },
@@ -18,14 +19,14 @@
   function sync() {
     var path = location.pathname.toLowerCase().replace(/\/+$/, '');
     var siguiente = path === '/camarero' ? 'camarero' : path === '/admin/barra' ? 'barra' : path === '/admin/cocina' ? 'cocina' :
-      (path === '/admin' || (path.startsWith('/admin/') && path !== '/admin/vincular')) ? 'admin' : '';
+      (path === '/admin' || (path.startsWith('/admin/') && path !== '/admin/vincular')) ? 'admin' : (path.startsWith('/admin/') ? '' : 'web');
     if (siguiente === panel) return;
     panel = siguiente;
     instalacion = null;
     [link, icon, title, capable].forEach(function (el) { if (el) el.remove(); });
     if (!panel) { document.title = tituloWeb; return; }
     var info = perfiles[panel];
-    document.title = info.name + ' · Las Mesas';
+    document.title = panel === 'web' ? tituloWeb : info.name + ' · Las Mesas';
     link = agregar('link', { rel: 'manifest', href: info.manifest });
     icon = agregar('link', { rel: 'apple-touch-icon', href: info.icon });
     title = agregar('meta', { name: 'apple-mobile-web-app-title', content: info.name });
@@ -35,7 +36,7 @@
     }
   }
   window.addEventListener('beforeinstallprompt', function (event) {
-    if (panel !== 'admin' && panel !== 'barra' && panel !== 'camarero') return;
+    if (panel !== 'admin' && panel !== 'barra' && panel !== 'camarero' && panel !== 'web') return;
     event.preventDefault();
     instalacion = event;
   });

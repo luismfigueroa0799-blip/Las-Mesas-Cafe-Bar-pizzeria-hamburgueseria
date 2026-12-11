@@ -1,3 +1,4 @@
+import InstalarWeb from './admin/InstalarPanel';
 import Repartidor from './admin/Repartidor';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Redirect, Route, Switch, useLocation, useSearch } from 'wouter';
@@ -895,6 +896,7 @@ function App() {
       <Bienvenida ruta={location} />
 
       <footer className="site-footer site-footer-compact">
+        <div className="shell"><InstalarWeb panel="web" className="button button-outline" /></div>
         <div className="shell">
           <nav aria-label="Información legal">
             <a href="/condiciones-de-venta">Condiciones de venta</a>
