@@ -1,17 +1,5 @@
-// Sube una imagen de producto a Vercel Blob y devuelve su url publica.
-//
-//   POST /api/admin/upload
-//   { "nombre": "foto.jpg", "contenido": "<base64 sin el prefijo data:...>" }
-//
-// La imagen la optimiza Vercel (webp y ancho maximo) para que la carta
-// cargue rapido en el movil.
-//
-// Solo Administración puede subir imágenes al catálogo.
-//
-// Variables de entorno:
-//   BLOB_READ_WRITE_TOKEN   token del Blob store (Vercel -> Storage)
-//   SUPABASE_URL / SUPABASE_SECRET_KEY   para validar al usuario
-//   ADMIN_EMAILS                 correos de Administración
+// Sube fotos del catálogo a Cloudinary desde una sesión de Administración.
+// Configuración del servidor: CLOUDINARY_URL.
 import { origenDelMismoSitio, rolDeUsuario, usuarioDeSolicitud } from '../_admin-auth.js';
 
 type Global = Record<string, any>;
@@ -35,8 +23,8 @@ interface Res {
 /** Margen de ejecución de la función. */
 export const maxDuration = 30;
 
-/** Tamaño máximo de la imagen que se acepta (4 MB). */
-const TAMANO_MAXIMO = 4 * 1024 * 1024;
+/** Tamaño máximo de la imagen que se acepta (3 MB). */
+const TAMANO_MAXIMO = 3 * 1024 * 1024;
 
 function entorno(): Record<string, string | undefined> {
   return (g.process?.env ?? {}) as Record<string, string | undefined>;
@@ -118,7 +106,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
   if (buffer.length > TAMANO_MAXIMO) {
-    responder(res, { error: 'La imagen es demasiado grande (maximo 4 MB)' }, 413);
+    responder(res, { error: 'La imagen es demasiado grande (máximo 3 MB)' }, 413);
     return;
   }
   // Solo imagenes: se mira la firma del archivo (no el nombre).
@@ -133,54 +121,40 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
 
-  // ── 4) El almacen ──
-  const blobToken = String(entorno().BLOB_READ_WRITE_TOKEN ?? '').trim();
-  if (!blobToken) {
-    responder(
-      res,
-      {
-        error:
-          'El almacenamiento de imágenes no está configurado. Crea un almacén Blob en ' +
-          'Vercel Storage y añade BLOB_READ_WRITE_TOKEN en las variables del proyecto.',
-      },
-      503,
-    );
+  let cloud: URL;
+  let credenciales: string;
+  try {
+    cloud = new URL(entorno().CLOUDINARY_URL?.trim() ?? '');
+    if (cloud.protocol !== 'cloudinary:' || !/^[a-z0-9_-]+$/i.test(cloud.hostname) || !cloud.username || !cloud.password) {
+      throw new Error('Configuración de Cloudinary no válida');
+    }
+    credenciales = Buffer.from(decodeURIComponent(cloud.username) + ':' + decodeURIComponent(cloud.password)).toString('base64');
+  } catch {
+    responder(res, { error: 'El almacenamiento de fotos de Cloudinary no está configurado.' }, 503);
     return;
   }
 
-  // ── 5) Subir a Vercel Blob ──
-  const ruta = `productos/${nombreSeguro(nombre)}.img`;
+  const formato = esImagen ? "jpeg" : esPng ? "png" : esWebp ? "webp" : "gif";
+  const nombreFoto = nombreSeguro(nombre);
+  const formulario = new FormData();
+  formulario.set('file', new Blob([Uint8Array.from(buffer)], { type: 'image/' + formato }), nombreFoto + '.' + formato);
+  formulario.set('public_id', 'productos/' + nombreFoto + '-' + crypto.randomUUID());
+
   try {
-    const blob = await import('@vercel/blob');
-
-    // Primero se intenta con la optimizacion de Vercel (webp y ancho
-    // maximo de 1400 px). Si el plan no la tiene, se sube sin optimizar para
-    // que la subida funcione igualmente.
-    let url = '';
-    let optimizada = true;
-    try {
-      const resultado = await blob.putImage(ruta, buffer, {
-        access: 'public',
-        token: blobToken,
-        addRandomSuffix: true,
-        optimizeImage: { width: 1400, quality: 85 },
-      });
-      url = resultado.url;
-    } catch (errorImagen) {
-      optimizada = false;
-      g.console?.warn?.('[upload] sin optimizacion de imagen, se sube tal cual:', errorImagen);
-      const resultado = await blob.put(ruta, buffer, {
-        access: 'public',
-        token: blobToken,
-        addRandomSuffix: true,
-        contentType: 'image/jpeg',
-      });
-      url = resultado.url;
+    const respuesta = await fetch('https://api.cloudinary.com/v1_1/' + cloud.hostname + '/image/upload', {
+      method: 'POST',
+      headers: { Authorization: 'Basic ' + credenciales },
+      body: formulario,
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!respuesta.ok) throw new Error('Cloudinary HTTP ' + respuesta.status);
+    const resultado = await respuesta.json() as { secure_url?: string };
+    if (typeof resultado.secure_url !== 'string' || !resultado.secure_url.startsWith('https://')) {
+      throw new Error('Cloudinary no devolvió una URL HTTPS');
     }
-
-    responder(res, { ok: true, url, nombre: nombreSeguro(nombre), optimizada });
+    responder(res, { ok: true, url: resultado.secure_url, nombre: nombreFoto });
   } catch (error) {
-    g.console?.error?.('[upload] no se pudo subir la imagen:', error);
-    responder(res, { error: 'No se pudo subir la imagen al almacen' }, 502);
+    g.console?.error?.('[upload] no se pudo subir la imagen a Cloudinary:', error);
+    responder(res, { error: 'No se pudo subir la foto a Cloudinary. Inténtalo de nuevo.' }, 502);
   }
 }
