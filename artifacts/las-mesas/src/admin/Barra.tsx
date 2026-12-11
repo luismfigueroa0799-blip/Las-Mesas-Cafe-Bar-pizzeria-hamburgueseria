@@ -1,7 +1,6 @@
 import { diaOperativo } from './dia-operativo';
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
 import { accionBarra, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
-import { ProbarAviso } from './ProbarAviso';
 import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import InstalarPanel from '@/admin/InstalarPanel';
@@ -101,7 +100,6 @@ const Barra: React.FC = () => {
   const [facturaId, setFacturaId] = useState<number | null>(null);
   const [imprimirAlAbrir, setImprimirAlAbrir] = useState(false);
   const [pushActivo, setPushActivo] = useState(false);
-  const renovarPush=useRef(false);
   const [pushCargando, setPushCargando] = useState(false);
   const [pushPublicKey, setPushPublicKey] = useState('');
   const [pushMensaje, setPushMensaje] = useState('');
@@ -167,12 +165,7 @@ const Barra: React.FC = () => {
       }
       const registro = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
       await navigator.serviceWorker.ready;
-      let suscripcionActual = await registro.pushManager.getSubscription();
-      if(renovarPush.current&&suscripcionActual){
-        await suscripcionActual.unsubscribe();
-        suscripcionActual=null;
-      }
-      renovarPush.current=false;
+      const suscripcionActual = await registro.pushManager.getSubscription();
       if (pushActivo) {
         if (suscripcionActual) {
           const respuesta = await fetch('/api/admin-productos', {
@@ -328,7 +321,6 @@ const Barra: React.FC = () => {
           <div className={`barra-live ${error ? 'sin-conexion' : actualizada ? 'conectado' : 'conectando'}`} role="status" aria-live="polite"><span />{error ? 'Sin conexión con los pedidos' : actualizada ? 'Conectado · sincronizado cada 3 segundos' : 'Conectando con los pedidos…'}{actualizada && <small>Actualizada {new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(actualizada)}</small>}</div>
         </div>
 
-        <ProbarAviso panel="barra" onRenovar={(caducado)=>{if(caducado)renovarPush.current=true;setPushActivo(false);}} />
         {pushMensaje && <div className={`barra-push-mensaje ${pushActivo ? 'activo' : ''}`} role="status">{pushMensaje}</div>}
         <div className="barra-resumen">
           <div><span>Pedidos pagados</span><strong>{pedidosDia.length}</strong></div>
