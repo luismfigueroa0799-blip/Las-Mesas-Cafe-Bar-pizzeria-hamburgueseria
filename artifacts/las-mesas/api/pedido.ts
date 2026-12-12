@@ -88,7 +88,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return;
     }
 
-    const pagado = datos.payment_status === 'paid' || datos.status === 'complete';
+    const pagado = datos.payment_status === 'paid';
     let articulos: unknown = [];
     try {
       articulos = datos.metadata?.items ? JSON.parse(datos.metadata.items) : [];
@@ -97,6 +97,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     }
 
     responder(res, {
+      seguimiento: pagado ? datos.metadata?.seguimiento_url?.split('#')[1] : undefined,
       idPedido: datos.id,
       pagado,
       estado: datos.payment_status,

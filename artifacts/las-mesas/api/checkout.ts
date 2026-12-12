@@ -1,3 +1,4 @@
+import { crearSeguimiento } from './_reparto.js';
 // Creación de la sesión de pago.
 //
 // El flujo es el mismo que usa la app de hamburguesería/pizzería:
@@ -1471,7 +1472,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   // cliente tiene que volver a la web para ver la confirmacion y que se
   // vacie el carrito. Stripe no deja cambiarlas despues, asi que se le piden
   // aqui al crear la sesion.
-  const base = urlBaseDeLaPeticion(req);
+  const base = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL
+    ? 'https://' + process.env.VERCEL_URL : urlBaseDeLaPeticion(req);
   const urlExito =
     base +
     '/?pedido=ok&mesa=' + encodeURIComponent(mesa) + '&codigo=' +
@@ -1654,7 +1656,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       direccion: direccionFinal,
       total: totalEuros,
     });
+    const seguimiento = esDomicilio ? await crearSeguimiento(await poolDeNeon(), pedidoId) : '';
     const metadataPlanaBruto: Record<string, string> = {
+      ...(seguimiento ? { seguimiento_url: base + '/seguimiento#' + seguimiento } : {}),
       // ── Formato plano ──
       order_code: codigoPedido,
       cliente_nombre: nombre,

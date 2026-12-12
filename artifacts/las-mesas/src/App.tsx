@@ -1,3 +1,4 @@
+import Seguimiento, { recuperarSeguimiento, guardarSeguimiento } from './Seguimiento';
 import Repartidor from './admin/Repartidor';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Redirect, Route, Switch, useLocation, useSearch } from 'wouter';
@@ -148,6 +149,7 @@ function App() {
   const [reservationTime, setReservationTime] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
   const [busquedaCarta, setBusquedaCarta] = useState('');
+  const [seguimiento,setSeguimiento] = useState(recuperarSeguimiento);
   const [avisoPedido, setAvisoPedido] = useState<AvisoPedido>(null);
   const [location, navegar] = useLocation();
   const search = useSearch();
@@ -284,6 +286,7 @@ function App() {
     // Flujo con n8n: vuelve de Stripe con ?pedido=ok&codigo=ABC123 y no hay
     // session_id que consultar. Se da por pagado y se muestra el codigo.
     if (!sessionId) {
+      setSeguimiento('');
       setAvisoPedido({
         tipo: 'confirmado',
         idPedido: '',
@@ -306,6 +309,9 @@ function App() {
         if (!respuesta.ok || !datos.pagado) {
           setAvisoPedido({ tipo: 'error', mensaje: datos?.error ?? 'No hemos podido confirmar el pago.' });
         } else {
+          const enlace = datos.seguimiento || '';
+          if (/^[a-f0-9]{64}$/.test(enlace)) guardarSeguimiento(enlace);
+          setSeguimiento(enlace);
           setAvisoPedido({
             tipo: 'confirmado',
             idPedido: String(datos.idPedido ?? '').slice(-8).toUpperCase(),
@@ -444,6 +450,7 @@ function App() {
   if (rutaActual === '/admin/jornada') return <PanelAcceso panel="admin"><JornadaDiaria /></PanelAcceso>;
   if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
   if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
+  if (rutaActual === '/seguimiento') return <Seguimiento completo token={window.location.hash.slice(1)} />;
   if (rutaActual === '/admin/repartidor') return <Repartidor />;
   if (esRutaBarra) return <PanelAcceso panel="barra"><Barra /></PanelAcceso>;
   if (esRutaCelebracionesAdmin) return <PanelAcceso panel="admin"><CelebracionesAdmin /></PanelAcceso>;
@@ -773,6 +780,7 @@ function App() {
   return (
     <>
       <a className="skip-link" href="#contenido-principal">{t('accesibilidad.saltar')}</a>
+      {mostrarCarritoFlotante && seguimiento && !avisoPedido && <Seguimiento token={seguimiento} />}
       {avisoPedido && (
         <div className={`pedido-aviso pedido-aviso-${avisoPedido.tipo}`} role="status" data-testid="pedido-aviso">
           <div className="pedido-aviso-inner">
@@ -781,6 +789,7 @@ function App() {
                 <span className="pedido-aviso-icon" aria-hidden="true">✓</span>
                 <div>
                   <strong>{t('pedido.confirmado')}</strong>
+                  {seguimiento && /^[a-f0-9]{64}$/.test(seguimiento) && <a className="lm-seguir" href={'/seguimiento#'+seguimiento}>Seguir mi pedido →</a>}
                   <p>
                     {avisoPedido.mesa
                       ? `Tu pedido para la mesa ${avisoPedido.mesa} está confirmado.`

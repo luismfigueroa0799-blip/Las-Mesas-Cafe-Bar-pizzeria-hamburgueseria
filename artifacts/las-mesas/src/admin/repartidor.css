@@ -1,1 +1,8 @@
 .repartidor{min-height:100dvh;padding:clamp(18px,5vw,40px);background:#f8f3e9;color:#402d20;font-family:system-ui,sans-serif}.repartidor>*{max-width:520px;margin-inline:auto}.repartidor header{padding-bottom:20px}.repartidor h1{font-size:clamp(2rem,9vw,3.3rem);margin:0}.repartidor article{padding:22px;border-radius:20px;border:1px solid #e4d6bd;background:#fffdf8}.repartidor button,.repartidor a{display:block;width:100%;margin-top:12px;padding:14px;border-radius:12px;text-align:center;font-weight:700}.repartidor button{background:#78502d;color:white;border:0}.repartidor a{color:#624326;background:#f5ead6}
+.repartidor button{background:#60213a;cursor:pointer}
+.repartidor nav{display:flex;gap:4px;padding-block:12px}
+.repartidor nav button{min-width:0;padding:12px 4px;font-size:13px;background:#eee3d7;color:#552136}
+.repartidor nav button[aria-pressed=true]{background:#60213a;color:white}
+.repartidor article{margin-block:12px}
+.repartidor article[hidden]{display:none}
+.repartidor button:disabled{opacity:.6}

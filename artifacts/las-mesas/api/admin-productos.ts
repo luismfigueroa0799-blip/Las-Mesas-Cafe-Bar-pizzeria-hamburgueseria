@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { gestionarReparto, prepararReparto, avisarMotoristas } from './_reparto.js';
+import { createHash } from 'node:crypto';
 import { operarJornadas } from './_jornada-diaria.js';
 import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
 import { accionBarra, accionCocina, finalizado, tipoPedido } from './_pedido-operativo.js';
@@ -119,6 +120,14 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
   const cuerpo = metodo === 'POST' ? leerCuerpo(req) : {};
+  if (req.query?.vista === 'repartos') {
+    try {
+      await gestionarReparto(req, res, await poolDeNeon(), cuerpo);
+    } catch {
+      responder(res, {error:'No se pudo consultar el reparto.'}, 503);
+    }
+    return;
+  }
   if (req.query?.vista === 'repartidor') {
     if (!await autorizarDispositivo(req, 'repartidor')) {
       responder(res, { error: 'Autoriza este móvil con un código de repartidor.' }, 403);
@@ -386,24 +395,31 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           responder(res, { error: 'Ese cambio de estado no está permitido' }, 409);
           return;
         }
-        const permiso = siguiente === 'en_reparto' ? randomBytes(32).toString('hex') : null;
-        if (permiso) {
-          await pool.query('alter table public.pedidos add column if not exists reparto_token_hash text, add column if not exists reparto_expira timestamptz');
-        }
-        const asignacion = permiso ? ", reparto_token_hash = $5, reparto_expira = now() + interval '24 hours'" : '';
-        const valores = [id, siguiente, estadoActual, panel === 'barra' && pedido.requiereBarra];
-        const actualizado = await pool.query(
-          `update public.pedidos set estado_cocina = $2${asignacion}
+        const publicar = siguiente === 'en_reparto';
+        const finalizar = siguiente === 'entregado';
+        if (publicar || finalizar) await prepararReparto(pool);
+        const cambio = `update public.pedidos set estado_cocina = $2
            where id = $1 and estado_cocina = $3
            and lower(btrim(coalesce(estado,''))) in ('pagado','paid')
-           and (not $4::boolean or barra_listo is true) returning id, estado_cocina`,
-          permiso ? [...valores, createHash('sha256').update(permiso).digest('hex')] : valores,
-        );
+           and (not $4::boolean or barra_listo is true) returning id, estado_cocina`;
+        let consulta = cambio;
+        if (publicar) {
+          consulta = `with salida as (${cambio})
+            insert into public.lm_repartos(pedido, publicado, vence)
+            select id, now(), now()+interval '24 hours' from salida
+            on conflict(pedido) do update set publicado=now() returning pedido`;
+        } else if (finalizar) {
+          consulta = `with fin as (${cambio}), limpiar as (
+            update public.lm_repartos set lat=null, lon=null, actualizado=null
+            where pedido in (select id from fin)) select id from fin`;
+        }
+        const actualizado = await pool.query(consulta, [id, siguiente, estadoActual, panel === 'barra' && pedido.requiereBarra]);
         if (!actualizado.rows?.length) {
           responder(res, { error: 'El pedido cambió mientras lo actualizabas. Actualiza la lista.' }, 409);
           return;
         }
-        responder(res, { ok: true, id, estadoCocina: siguiente, ...(permiso ? { permisoReparto: permiso } : {}) });
+        if (publicar) await avisarMotoristas(pool, Number(id)).catch(() => console.warn('Aviso de reparto pendiente'));
+        responder(res, { ok: true, id, estadoCocina: siguiente });
       } catch (error) {
         g.console?.error?.('[admin] no se pudo actualizar el estado de cocina:', error);
         responder(res, { error: 'No se pudo actualizar el pedido' }, 502);

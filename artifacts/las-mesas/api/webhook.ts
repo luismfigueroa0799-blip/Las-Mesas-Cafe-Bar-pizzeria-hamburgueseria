@@ -827,6 +827,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
   const payload = {
     // ── Formato plano que espera el flujo de n8n ──
+    seguimiento_url: metadata.seguimiento_url || '',
     order_code: orderCode,
     cliente_nombre: nombreCliente,
     direccion: direccionCliente,
