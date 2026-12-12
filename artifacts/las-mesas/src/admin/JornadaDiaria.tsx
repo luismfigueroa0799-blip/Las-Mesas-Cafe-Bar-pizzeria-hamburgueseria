@@ -91,39 +91,6 @@ function ResumenVentas({ datos }: { datos: Datos }) {
   </section>;
 }
 
-export function ResumenVentasAdministracion() {
-  const [datos, setDatos] = useState<Datos | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const control = new AbortController();
-    async function consultar() {
-      try {
-        const respuesta = await fetch(api, { cache: 'no-store', signal: control.signal });
-        const resultado = await respuesta.json();
-        if (!respuesta.ok || !resultado.resumen) {
-          throw new Error(resultado.error || 'No se pudo consultar el resumen de ventas.');
-        }
-        if (!control.signal.aborted) setDatos(resultado);
-      } catch (fallo) {
-        if (!control.signal.aborted) {
-          setError(fallo instanceof Error ? fallo.message : 'No se pudo consultar el resumen de ventas.');
-        }
-      }
-    }
-    void consultar();
-    return () => control.abort();
-  }, []);
-
-  return <div>
-    {datos ? <ResumenVentas datos={datos} /> : <section className="jornada-ventas">
-      <h2>Resumen de ventas</h2>
-      <p role="status">{error || 'Cargando ventas de hoy…'}</p>
-    </section>}
-    <a className="admin-boton admin-boton-claro" href="/admin/jornada">Abrir Cierre del día</a>
-  </div>;
-}
-
 export default function JornadaDiaria(){
   const [datos,setDatos]=useState<Datos|null>(null),[fecha,setFecha]=useState(''),[cargando,setCargando]=useState(true),[error,setError]=useState('');
   const [faltaPreparar,setFaltaPreparar]=useState(false);
