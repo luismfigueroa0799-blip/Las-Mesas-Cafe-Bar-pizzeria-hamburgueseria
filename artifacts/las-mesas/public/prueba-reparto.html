@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Las Mesas · Prueba de reparto</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f3eb;color:#40232b;font:16px/1.45 system-ui,sans-serif}
+main{width:min(100%,630px);margin:auto;padding:20px 16px 110px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:20px}
+.logo,h1,h2{font-family:Georgia,serif}.logo{font-size:25px;font-weight:bold}small{font-size:13px;color:#735d59}
+button,a{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:14px;background:#60213a;color:white;padding:14px;text-decoration:none;text-align:center;display:block;width:100%}
+button:active,a:active{transform:scale(.97)}nav{background:#e8dfd4;border-radius:17px;padding:4px;gap:2px;margin-bottom:16px}
+nav button{font-size:14px;flex:1;padding:12px 3px;color:#543940;background:transparent}nav [aria-pressed=true]{background:white;box-shadow:0 2px 6px #4321}
+.card{background:#fff;border:1px solid #e8dfd5;padding:clamp(17px,4vw,27px);border-radius:24px;box-shadow:0 10px 24px #56221308;animation:show .3s ease}
+@keyframes show{from{opacity:0;transform:translateY(6px)}}
+h1{font-size:clamp(27px,6vw,36px);line-height:1.13;margin:14px 0}h2{font-size:22px;margin:12px 0}
+p{margin:12px 0 18px}.tag{color:#236049;background:#e6f4eb;padding:6px 10px;border-radius:20px;font-size:13px;font-weight:700}
+.line{border-top:1px solid #eee6de;padding:13px 0}.secondary{background:#f5ecde;color:#562238;margin-top:10px}
+ol{list-style:none;padding:0;margin:20px 0}li{display:flex;align-items:center;gap:12px;color:#766d69;min-height:44px}
+li i{font-style:normal;text-align:center;width:28px;line-height:28px;border-radius:50%;background:#f0ede8;font-size:14px}
+.done i{background:#256348;color:white}.current{color:#60213a;font-weight:700}.current i{background:#f2cc82}
+aside{margin-top:16px;padding:16px;border:1px dashed #bda895;border-radius:18px}aside p{font-size:14px;margin:6px 0 12px}
+.reset{width:auto;color:#6b3141;background:none;font-size:13px;padding:8px}
+.float{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);width:min(92%,560px);box-shadow:0 5px 25px #38132144}
+.float:active{transform:translateX(-50%)}svg{width:100%;display:block;border-radius:16px}button:disabled{opacity:.6}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<main><header><div><div class="logo">Las Mesas</div><small>Prueba · Pedido y GPS simulados</small></div><button class="reset" onclick="resetDemo()">Reiniciar</button></header>
+<nav id="tabs"></nav><div id="view" aria-live="polite"></div><aside id="guide"></aside></main>
+<script>
+const roles=['Cliente','Cocina','Barra','Motero'];
+const steps=['Pago confirmado','En preparación','Listo para salir','Pendiente de motero','En camino','Entregado'];
+const actions=['Aceptar pedido','Marcar comida lista','Sale a reparto','Aceptar reparto','Marcar entregado'];
+const owners=[1,1,2,3,3];
+const key='lasmesas-demo-reparto-v1';
+let data=JSON.parse(localStorage.getItem(key)||'null')||{step:0,start:0};
+let role=0,screen=data.step?'track':'thank';
+const tabs=document.querySelector('#tabs'),view=document.querySelector('#view'),guide=document.querySelector('#guide');
+function save(){localStorage.setItem(key,JSON.stringify(data));render()}
+function resetDemo(){data={step:0,start:0};role=0;screen='thank';save()}
+function openRole(i){role=i;screen='track';render()}
+function showPage(name){screen=name;render()}
+function advance(expected){
+ if(data.step!==expected||role!==owners[expected])return;
+ data.step++;
+ if(data.step===4)data.start=Date.now();
+ if(data.step===5)data.start=0;
+ save()
+}
+window.addEventListener('storage',e=>{if(e.key===key&&e.newValue){data=JSON.parse(e.newValue);render()}});
+function plan(){
+ return `<svg viewBox="0 0 360 205" role="img" aria-label="Trayecto simulado desde Las Mesas a tu casa">
+ <rect width="360" height="205" fill="#ebe5d7"/><path fill="#ccdcb9" d="M0 0H120L77 70H0ZM360 205H228L283 140H360Z"/>
+ <g stroke="white" fill="none" stroke-width="9"><path d="M0 41H360M0 116H360M0 172H360M48 0V205M112 0V205M220 0V205M306 0V205M160 0L260 205M0 100L260 0"/></g>
+ <path id="route" d="M48 172H112V116H220V41H306" fill="none" stroke="#712941" stroke-width="5" stroke-linejoin="round"/>
+ <g font-family="system-ui" font-size="12" font-weight="700" fill="#542139"><text x="12" y="195">Las Mesas</text><text x="272" y="23">Tu casa</text></g>
+ <circle cx="48" cy="172" r="6" fill="#712941"/><circle cx="306" cy="41" r="8" fill="#287051"/>
+ <g id="bike"><circle r="17" fill="#fff" stroke="#c49237" stroke-width="3"/><text text-anchor="middle" y="6" font-size="18">🛵</text></g></svg>
+ <small>Mapa ilustrativo · Posición simulada cada 5 s</small>`
+}
+function move(){
+ const route=document.querySelector('#route');
+ if(!route)return;
+ const progress=Math.min(1,Math.floor((Date.now()-data.start)/5000)/8);
+ const point=route.getPointAtLength(progress*route.getTotalLength());
+ document.querySelector('#bike').setAttribute('transform','translate('+point.x+' '+point.y+')');
+ document.querySelector('#eta').textContent=progress===1?'Llegando a tu puerta':Math.ceil(12*(1-progress))+' min aprox.'
+}
+function render(){
+ const s=data.step;
+ tabs.innerHTML=roles.map((name,i)=>`<button aria-pressed="${i===role}" onclick="openRole(${i})">${name}${i===3&&s===3?' •':''}</button>`).join('');
+ const details='<div class="row line"><span>1 × Pizza margarita</span><b>10,50 €</b></div><div class="row line"><span>1 × Pepsi</span><b>2,00 €</b></div><div class="row line"><span>Envío</span><b>2,00 €</b></div><div class="row line"><strong>Total pagado</strong><strong>14,50 €</strong></div>';
+ const track='<button onclick="showPage(\'track\')">Seguir mi pedido →</button>';
+ let html='';
+ if(role===0){
+ if(screen==='thank'||screen==='mail'){
+ html=(screen==='mail'?'<small>Vista previa del correo · Sin envío real</small>':'')+'<h1>¡Gracias por tu pedido!</h1><p>Entrega estimada en 30–45 minutos.</p>'+details+track+(screen==='thank'?'<button class="secondary" onclick="showPage(\'mail\')">Ver correo de ejemplo</button>':'');
+ }else if(screen==='home'){
+ html='<h1>La carta</h1>'+details+(s<5?'<button class="float" onclick="showPage(\'track\')">'+steps[s]+' · Ver seguimiento →</button>':'<p>Tu pedido ha sido entregado.</p>');
+ }else{
+ html='<h1>'+steps[s]+'</h1>'+(s===4?'<h2 id="eta"></h2>'+plan():s===5?'<p>¡Buen provecho! El seguimiento ha finalizado.</p>':'<p>Te avisaremos aquí cuando el motero acepte el reparto.</p>')+
+ '<ol>'+steps.map((t,i)=>`<li class="${i<s?'done':i===s?'current':''}"><i>${i<s?'✓':i+1}</i>${t}</li>`).join('')+'</ol><button class="secondary" onclick="showPage(\'home\')">Volver a la carta</button>';
+ }
+ }else if(role===3&&s<3){html='<h1>Sin repartos pendientes</h1><p>El pedido aparecerá cuando Barra lo envíe a reparto.</p>'}
+ else{
+ html='<h1>'+(role===3&&s===3?'Nuevo reparto':steps[s])+'</h1>'+(role===3&&s===4?'<p>Destino de prueba · Calle del Ejemplo, 12</p><h2 id="eta"></h2>'+plan():'')+details+
+ (role===owners[s]?`<button onclick="advance(${s})">${actions[s]}</button>`:'');
+ }
+ view.innerHTML='<section class="card"><div class="row"><b>#LM-0245</b><span class="tag">Domicilio · Pagado</span></div>'+html+'</section>';
+ guide.innerHTML='<b>Recorrido de prueba</b>'+(s===5?'<p>Entrega completada. Comprueba el final en Cliente.</p><button onclick="openRole(0)">Ver como cliente</button>':`<p>Ahora toca «${actions[s]}» en ${roles[owners[s]]}. Puedes cambiar de vista en cualquier momento.</p>`+(role===owners[s]?'<button class="secondary" onclick="openRole(0)">Ver como cliente</button>':`<button class="secondary" onclick="openRole(${owners[s]})">Ir a ${roles[owners[s]]} →</button>`));
+ move()
+}
+render();setInterval(move,5000);
+</script></html>
