@@ -5,6 +5,7 @@ import { Link } from 'wouter';
 import { CATEGORIES, CATEGORIA_RESERVA, PRODUCTS_LOCALES, notificarMenuActualizado } from '@/products';
 import Login, { borrarToken, leerToken } from '@/admin/Login';
 import ProductoEditorForm, { type ProductoEditor } from '@/admin/ProductoEditor';
+import { ResumenVentasAdministracion } from '@/admin/JornadaDiaria';
 import HorarioAdmin from '@/admin/HorarioAdmin';
 import DispositivosAutorizados from '@/admin/DispositivosAutorizados';
 import { supabaseNavegador } from '@/lib/supabase';
@@ -451,6 +452,7 @@ const Inventario: React.FC = () => {
       </header>
 
       <div className="lm-admin-content">
+      {seccion === 'inicio' && <ResumenVentasAdministracion />}
       <div className="lm-admin-stats" aria-label="Resumen de inventario">
         <div><span>Productos</span><strong>{cargando ? '…' : productos.length}</strong></div>
         <div><span>Disponibles</span><strong className="lm-stock-ok">{cargando ? '…' : productos.length - agotados}</strong></div>
