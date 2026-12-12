@@ -10,3 +10,33 @@
 .jornada-error{padding:9px;background:#fff0ee;color:#8a2721}.jornada-nota{color:#615541}
 .jornada-fondo{position:fixed;inset:0;display:grid;place-items:center;background:#0008;padding:14px;z-index:100}
 .jornada-modal{width:min(100%,520px);max-height:90dvh;overflow:auto;display:grid;gap:8px}.jornada .jornada-check{display:flex;align-items:flex-start;gap:7px}
+
+.jornada-ventas { margin: 1.25rem 0; color: #4d321d; }
+.jornada-ventas h2, .jornada-ventas h3 { margin: 0 0 .85rem; color: inherit; }
+.jornada-ventas-metricas > div, .jornada-ventas-tarjeta {
+  background: linear-gradient(145deg, #fffcf4, #fff5df);
+  color: #4d321d;
+  border: 1px solid #e4cb97;
+  border-radius: 16px;
+  padding: 1rem;
+  box-shadow: 0 6px 18px #8e632416;
+  animation: jornada-ventas-entrada .6s both;
+}
+.jornada-ventas-metricas > div:nth-child(2) { animation-delay: .07s; }
+.jornada-ventas-metricas > div:nth-child(3) { animation-delay: .14s; }
+.jornada-ventas-metricas > div:nth-child(4) { animation-delay: .21s; }
+.jornada-ventas-metricas > div:nth-child(5) { animation-delay: .28s; }
+.jornada-ventas-paneles { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.jornada-ventas-grafica { list-style: none; margin: 0; padding: 0; }
+.jornada-ventas-grafica li { display: grid; grid-template-columns: 5ch minmax(0, 1fr) auto; align-items: center; gap: .65rem; margin: .65rem 0; }
+.jornada-ventas-grafica li > div { background: #efdfbd; border-radius: 1rem; overflow: hidden; }
+.jornada-ventas-grafica i { display: block; height: .6rem; background: linear-gradient(90deg, #946528, #d7a84d); border-radius: inherit; transform-origin: left; animation: jornada-ventas-trazo .85s both; transition: width .45s ease; }
+.jornada-ventas-tarjeta dl { margin: 0; }
+.jornada-ventas-tarjeta dl > div { display: flex; justify-content: space-between; gap: .75rem; padding: .55rem 0; border-bottom: 1px solid #e9d8ae; }
+.jornada-ventas-tarjeta dd { margin: 0; font-weight: 700; white-space: nowrap; }
+@keyframes jornada-ventas-entrada { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes jornada-ventas-trazo { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (max-width: 680px) { .jornada-ventas-paneles { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .jornada-ventas-metricas > div, .jornada-ventas-tarjeta, .jornada-ventas-grafica i { animation: none; transition: none; }
+}

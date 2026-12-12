@@ -21,6 +21,76 @@ const metodos:Record<string,string>={efectivo:'Efectivo',terminal:'Terminal exte
 const servicio=(p:Movimiento)=>p.tipo_entrega==='recogida'?'Recogida en local':p.tipo_entrega==='domicilio'?'Domicilio':p.mesa?`Mesa ${p.mesa}`:p.tipo_entrega==='mesa'?'Mesa':'Tipo sin indicar';
 const api='/api/admin-productos?vista=jornada';
 
+function CifraAnimada({ valor, moneda = false }: { valor: number; moneda?: boolean }) {
+  const [visible, setVisible] = useState(0);
+  const anterior = useRef(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      anterior.current = valor;
+      setVisible(valor);
+      return;
+    }
+    const inicial = anterior.current;
+    const inicio = performance.now();
+    let cuadro = 0;
+    function avanzar(ahora: number) {
+      const progreso = Math.min(1, (ahora - inicio) / 800);
+      anterior.current = Math.round(inicial + (valor - inicial) * (1 - (1 - progreso) ** 3));
+      setVisible(anterior.current);
+      if (progreso < 1) cuadro = requestAnimationFrame(avanzar);
+    }
+    cuadro = requestAnimationFrame(avanzar);
+    return () => cancelAnimationFrame(cuadro);
+  }, [valor]);
+  return <strong aria-label={moneda ? dinero(valor) : String(valor)}>
+    <span aria-hidden="true">{moneda ? dinero(visible) : visible}</span>
+  </strong>;
+}
+
+function ResumenVentas({ datos }: { datos: Datos }) {
+  const franjas = new Map<string, number>();
+  const servicios = new Map<string, number>([['Mesa', 0], ['Recogida en local', 0], ['Domicilio', 0]]);
+  const pedidos = new Map(datos.pedidos.map(p => [String(p.id), p]));
+  const hora = new Intl.DateTimeFormat('es-ES', { timeZone: 'Atlantic/Canary', hour: '2-digit', hourCycle: 'h23' });
+  for (const cobro of datos.cobros) {
+    const fechaCobro = new Date(cobro.cobrado_en);
+    if (!Number.isNaN(fechaCobro.getTime())) {
+      const etiqueta = hora.format(fechaCobro) + ':00';
+      franjas.set(etiqueta, (franjas.get(etiqueta) ?? 0) + cobro.importe_cent);
+    }
+    const pedido = pedidos.get(String(cobro.referencia));
+    const tipo = cobro.origen === 'camarero' || pedido?.mesa || pedido?.tipo_entrega === 'mesa' ? 'Mesa'
+      : pedido?.tipo_entrega === 'domicilio' ? 'Domicilio'
+      : pedido?.tipo_entrega === 'recogida' ? 'Recogida en local' : 'Otros';
+    servicios.set(tipo, (servicios.get(tipo) ?? 0) + cobro.importe_cent);
+  }
+  const puntos = [...franjas].sort(([a], [b]) => a.localeCompare(b));
+  const maximo = Math.max(1, ...franjas.values());
+  const total = datos.resumen.cobrado;
+  return <section className="jornada-ventas" aria-label="Resumen de ventas">
+    <h2>Resumen de ventas</h2>
+    <div className="jornada-metricas jornada-ventas-metricas">
+      <div><span>Ventas cobradas</span><CifraAnimada valor={total} moneda /></div>
+      <div><span>Comandas y pedidos</span><CifraAnimada valor={datos.resumen.comandas} /></div>
+      <div><span>Ticket medio por cobro</span><CifraAnimada valor={datos.cobros.length ? Math.round(total / datos.cobros.length) : 0} moneda /></div>
+      <div><span>Facturas registradas</span><CifraAnimada valor={datos.resumen.facturado} moneda /></div>
+      <div><span>Cobros sin factura</span><CifraAnimada valor={datos.resumen.sinFactura} /></div>
+    </div>
+    <div className="jornada-ventas-paneles">
+      <section className="jornada-ventas-tarjeta">
+        <h3>Ventas por hora</h3>
+        {puntos.length ? <ul className="jornada-ventas-grafica">{puntos.map(([etiqueta, importe]) =>
+          <li key={etiqueta}><span>{etiqueta}</span><div aria-hidden="true"><i style={{ width: Math.max(0, importe / maximo * 100) + '%' }} /></div><strong>{dinero(importe)}</strong></li>
+        )}</ul> : <p>Aún no hay cobros registrados.</p>}
+      </section>
+      <section className="jornada-ventas-tarjeta">
+        <h3>Ventas por servicio</h3>
+        <dl>{[...servicios].map(([tipo, importe]) => <div key={tipo}><dt>{tipo}</dt><dd>{dinero(importe)}</dd></div>)}</dl>
+      </section>
+    </div>
+  </section>;
+}
+
 export default function JornadaDiaria(){
   const [datos,setDatos]=useState<Datos|null>(null),[fecha,setFecha]=useState(''),[cargando,setCargando]=useState(true),[error,setError]=useState('');
   const [faltaPreparar,setFaltaPreparar]=useState(false);
@@ -45,6 +115,27 @@ export default function JornadaDiaria(){
     vigente.current=true;void leer('');
     return()=>{vigente.current=false;peticion.current?.abort();};
   },[]);
+  useEffect(() => {
+    if (!fecha || fecha !== datos?.hoy || datos?.dia?.estado !== 'abierta') return;
+    const control = new AbortController();
+    let consultando = false;
+    const reloj = window.setInterval(async () => {
+      if (consultando || mutando.current || modal || cargando || document.hidden) return;
+      consultando = true;
+      try {
+        const respuesta = await fetch(api + '&fecha=' + encodeURIComponent(fecha), { cache: 'no-store', signal: control.signal });
+        if (!respuesta.ok) return;
+        const siguiente: Datos = await respuesta.json();
+        if (!control.signal.aborted && !mutando.current) setDatos(siguiente);
+      } catch {
+        // La última jornada cargada sigue disponible mientras vuelve la conexión.
+      } finally {
+        consultando = false;
+      }
+    }, 15000);
+    return () => { control.abort(); window.clearInterval(reloj); };
+  }, [fecha, datos?.hoy, datos?.dia?.estado, modal, cargando]);
+
   async function preparar(){
     if(mutando.current)return;
     mutando.current=true;setGuardando(true);setError('');
@@ -104,12 +195,7 @@ export default function JornadaDiaria(){
       {!enCerrado&&datos.dia&&<button disabled={guardando||!!datos.bloqueos.length} onClick={()=>abrirModal({tipo:'cerrar'})}>Cerrar día</button>}
       {datos.bloqueos.length>0&&<div><h2>Qué falta para cerrar</h2><ul>{datos.bloqueos.map((b,i)=><li key={b.origen+b.id+i}>{b.detalle}</li>)}</ul></div>}
     </section>
-    <section className="jornada-metricas" aria-label="Resumen del día">
-      <div><span>Comandas y pedidos</span><strong>{datos.resumen.comandas}</strong></div>
-      <div><span>Cobros registrados</span><strong>{dinero(datos.resumen.cobrado)}</strong></div>
-      <div><span>Facturas registradas</span><strong>{dinero(datos.resumen.facturado)}</strong></div>
-      <div><span>Cobros sin factura enlazada</span><strong>{datos.resumen.sinFactura}</strong></div>
-    </section>
+    <ResumenVentas datos={datos} />
     <p>Efectivo {dinero(datos.resumen.efectivo)} · Terminal {dinero(datos.resumen.terminal)} · Web {dinero(datos.resumen.online)}</p>
     <p className="jornada-nota">Registro interno. No emite facturas, no cobra y no ejecuta devoluciones.</p>
     <nav aria-label="Vistas" className="jornada-tabs">{(['movimientos','cobros','facturas'] as const).map(x=>
