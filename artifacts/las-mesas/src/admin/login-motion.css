@@ -1,0 +1,33 @@
+.admin-login-animado { position: relative; animation: admin-login-entrada 320ms ease-out both; }
+.admin-login-animado input { transition: box-shadow 180ms ease; }
+.admin-login-animado input:focus { box-shadow: 0 0 0 3px #bc893c55; }
+.admin-login-animado button[type="submit"] { transition: transform 180ms ease; }
+.admin-login-animado button[type="submit"]:active { transform: scale(.97); }
+.admin-login-confirmado { animation: admin-login-destello 650ms ease-out both; }
+.admin-login-confirmado::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 28%, #ffdd9170 48%, transparent 66%);
+  background-size: 250% 100%;
+  animation: admin-login-brillo 650ms ease-out both;
+}
+@keyframes admin-login-entrada {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes admin-login-destello {
+  35% { box-shadow: 0 0 0 2px #ddad5c, 0 0 34px #e2a74880; }
+}
+@keyframes admin-login-brillo {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-login-animado, .admin-login-confirmado::after { animation: none; }
+  .admin-login-confirmado::after { display: none; }
+  .admin-login-animado input, .admin-login-animado button[type="submit"] { transition: none; }
+  .admin-login-animado button[type="submit"]:active { transform: none; }
+}

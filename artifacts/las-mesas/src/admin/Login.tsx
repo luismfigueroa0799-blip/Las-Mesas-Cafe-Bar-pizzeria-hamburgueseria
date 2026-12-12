@@ -1,5 +1,6 @@
 'use client';
 
+import './login-motion.css';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useEffect, useState } from 'react';
 import { LockKeyhole, Mail } from 'lucide-react';
@@ -69,6 +70,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [detalle, setDetalle] = useState('');
+  const [accesoConfirmado, setAccesoConfirmado] = useState(false);
   const [entrando, setEntrando] = useState(false);
   const [codigoEnviado, setCodigoEnviado] = useState(false);
   const [codigoCorreo, setCodigoCorreo] = useState('');
@@ -85,6 +87,13 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
     const temporizador = window.setTimeout(() => setEsperaReenvio((restante) => Math.max(0, restante - 1)), 1000);
     return () => window.clearTimeout(temporizador);
   }, [esperaReenvio]);
+
+  useEffect(() => {
+    if (!accesoConfirmado) return;
+    const espera = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+    const temporizador = window.setTimeout(() => window.location.assign(destino), espera);
+    return () => window.clearTimeout(temporizador);
+  }, [accesoConfirmado, destino]);
 
   async function reenviarCodigo() {
     if (entrando || esperaReenvio > 0) return;
@@ -110,7 +119,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
 
   async function entrar(e: React.FormEvent) {
     e.preventDefault();
-    if (entrando) return;
+    if (entrando || accesoConfirmado) return;
     setEntrando(true);
     setError('');
     setDetalle('');
@@ -158,7 +167,8 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
       }
 
       if (!accesoCamarero) guardarToken('cookie-session');
-      window.location.assign(destino + (accesoRepartidor ? window.location.hash : ''));
+      if (accesoAdmin) setAccesoConfirmado(true);
+      else window.location.assign(destino + (accesoRepartidor ? window.location.hash : ''));
     } catch (error) {
       setError('No se pudo iniciar sesión');
       setDetalle(
@@ -186,7 +196,17 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
         </p>
       )}
 
-      <form className="admin-card admin-card-corta" onSubmit={entrar}>
+      <form
+        className={`admin-card admin-card-corta${accesoAdmin ? ' admin-login-animado' : ''}${accesoConfirmado ? ' admin-login-confirmado' : ''}`}
+        onSubmit={entrar}
+        onInvalid={(evento) => {
+          if (!accesoAdmin || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          const campo = evento.target;
+          if (campo instanceof HTMLInputElement) {
+            campo.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], 240);
+          }
+        }}
+      >
         <span className="admin-eyebrow">{accesoAdmin ? 'Panel interno' : 'Dispositivo autorizado'}</span>
         <h1>{accesoCamarero ? 'Camarero' : accesoAdmin ? 'Iniciar sesión' : 'Autorizar dispositivo'}</h1>
         <p className="admin-sub">{accesoAdmin
@@ -280,11 +300,13 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
         <button
           type="submit"
           className="admin-boton"
-          disabled={entrando}
+          disabled={entrando || accesoConfirmado}
           data-testid="button-admin-login"
         >
-          {entrando ? 'Comprobando…' : accesoAdmin ? codigoEnviado ? 'Verificar código' : 'Validar y enviar código' : 'Autorizar dispositivo'}
+          {accesoConfirmado ? 'Acceso confirmado' : entrando ? 'Comprobando…' : accesoAdmin ? codigoEnviado ? 'Verificar código' : 'Validar y enviar código' : 'Autorizar dispositivo'}
         </button>
+
+        {accesoConfirmado && <span role="status" className="admin-ok">Abriendo Administración…</span>}
 
         <p className="admin-nota">
           <a href="/">← Volver a la web</a>
