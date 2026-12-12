@@ -31,3 +31,15 @@
   .admin-login-animado input, .admin-login-animado button[type="submit"] { transition: none; }
   .admin-login-animado button[type="submit"]:active { transform: none; }
 }
+
+.admin-login-animado button[type="submit"] {
+  max-inline-size: calc(100% - 28px);
+  justify-self: center;
+  transition: transform 180ms ease, translate 340ms cubic-bezier(.23, 1.22, .52, 1);
+}
+.admin-login-animado button[data-esquiva="izquierda"]:not(:focus-visible) { translate: -14px 0; }
+.admin-login-animado button[data-esquiva="derecha"]:not(:focus-visible) { translate: 14px 0; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-login-animado button[type="submit"] { transition: none; }
+  .admin-login-animado button[data-esquiva]:not(:focus-visible) { translate: none; }
+}

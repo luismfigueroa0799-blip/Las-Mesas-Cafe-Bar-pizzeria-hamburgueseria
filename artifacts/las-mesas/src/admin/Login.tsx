@@ -70,6 +70,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [detalle, setDetalle] = useState('');
+  const [ladoBoton, setLadoBoton] = useState(0);
   const [accesoConfirmado, setAccesoConfirmado] = useState(false);
   const [entrando, setEntrando] = useState(false);
   const [codigoEnviado, setCodigoEnviado] = useState(false);
@@ -81,6 +82,14 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
   const accesoCamarero = destino === '/camarero';
   const accesoRepartidor = destino === '/admin/repartidor';
   const accesoAdmin = !accesoRepartidor && !accesoCamarero && destino !== '/admin/cocina' && destino !== '/admin/barra';
+
+  const accesoIncompleto = accesoAdmin && (!email.trim() || (codigoEnviado ? codigoCorreo.length < 6 : !password));
+
+  function esquivarBoton() {
+    if (accesoIncompleto && !entrando && !accesoConfirmado) {
+      setLadoBoton(lado => lado === 1 ? -1 : 1);
+    }
+  }
 
   useEffect(() => {
     if (esperaReenvio <= 0) return;
@@ -300,6 +309,11 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
         <button
           type="submit"
           className="admin-boton"
+          data-esquiva={accesoIncompleto && ladoBoton !== 0 ? (ladoBoton === 1 ? 'derecha' : 'izquierda') : undefined}
+          onPointerEnter={(evento) => {
+            if (evento.pointerType === 'mouse' && ladoBoton === 0) esquivarBoton();
+          }}
+          onPointerDown={esquivarBoton}
           disabled={entrando || accesoConfirmado}
           data-testid="button-admin-login"
         >
