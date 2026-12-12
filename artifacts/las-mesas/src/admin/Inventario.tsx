@@ -1,5 +1,5 @@
 import InstalarPanel from '@/admin/InstalarPanel';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ClipboardList, LayoutDashboard, Package, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
 import { Link } from 'wouter';
 import { CATEGORIES, CATEGORIA_RESERVA, PRODUCTS_LOCALES, notificarMenuActualizado } from '@/products';
@@ -67,7 +67,50 @@ const Inventario: React.FC = () => {
   const [seccion, setSeccion] = useState<'inicio' | 'disponibilidad' | 'carta' | 'horario'>('inicio');
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [menuCompacto, setMenuCompacto] = useState(false);
-  function irA(seccion: 'inicio' | 'disponibilidad' | 'carta' | 'horario') { setSeleccionados([]); setSeccion(seccion); setMenuAbierto(false); }
+  const barraLateral = useRef<HTMLElement>(null);
+  const barraInferior = useRef<HTMLElement>(null);
+  const activadorMenu = useRef<HTMLButtonElement | null>(null);
+
+  function cerrarMenu() {
+    setMenuAbierto(false);
+    activadorMenu.current?.focus();
+  }
+
+  useLayoutEffect(() => {
+    const barras = [barraLateral.current, barraInferior.current];
+    function colocarResaltado() {
+      for (const barra of barras) {
+        const activo = barra?.querySelector<HTMLElement>('[aria-current="page"]');
+        if (!barra) continue;
+        if (!activo) {
+          delete barra.dataset.resaltado;
+          continue;
+        }
+        if (!activo.offsetWidth) continue;
+        barra.style.setProperty('--activo-x', activo.offsetLeft + 'px');
+        barra.style.setProperty('--activo-y', activo.offsetTop + 'px');
+        barra.style.setProperty('--activo-ancho', activo.offsetWidth + 'px');
+        barra.style.setProperty('--activo-alto', activo.offsetHeight + 'px');
+        barra.dataset.resaltado = 'visible';
+      }
+    }
+    colocarResaltado();
+    const observador = new ResizeObserver(colocarResaltado);
+    for (const barra of barras) if (barra) observador.observe(barra);
+    return () => observador.disconnect();
+  }, [seccion, token, menuAbierto]);
+
+  useEffect(() => {
+    if (!menuAbierto) return;
+    barraLateral.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+    function alPulsar(evento: KeyboardEvent) {
+      if (evento.key === 'Escape') cerrarMenu();
+    }
+    document.addEventListener('keydown', alPulsar);
+    return () => document.removeEventListener('keydown', alPulsar);
+  }, [menuAbierto]);
+
+  function irA(seccion: 'inicio' | 'disponibilidad' | 'carta' | 'horario') { setSeleccionados([]); setSeccion(seccion); if (menuAbierto) cerrarMenu(); }
   const [editor, setEditor] = useState<ProductoEditor | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [busquedaDisponibilidad, setBusquedaDisponibilidad] = useState('');
@@ -379,7 +422,10 @@ const Inventario: React.FC = () => {
   return (
     <div className={`admin lm-admin-workspace ${menuCompacto ? 'lm-admin-compact' : ''}`}>
       <header className="admin-head">
-        <button type="button" className="lm-admin-menu-toggle" aria-label={menuAbierto ? 'Cerrar navegación' : 'Abrir navegación'} aria-expanded={menuAbierto} onClick={() => setMenuAbierto(!menuAbierto)}>{menuAbierto ? <X size={22} /> : <Menu size={22} />}</button>
+        <button type="button" className="lm-admin-menu-toggle" aria-label={menuAbierto ? 'Cerrar navegación' : 'Abrir navegación'} aria-expanded={menuAbierto} aria-controls="admin-menu" onClick={(evento) => {
+          activadorMenu.current = evento.currentTarget;
+          setMenuAbierto(!menuAbierto);
+        }}>{menuAbierto ? <X size={22} /> : <Menu size={22} />}</button>
         <div className="admin-logo">
           <img className="logo-3d" src="/images/logo.png" alt="Las Mesas Café & Bar" />
           <span className="admin-eyebrow">
@@ -390,7 +436,7 @@ const Inventario: React.FC = () => {
             {productos.length} productos · {agotados} agotados
           </p>
         </div>
-        <div className={`admin-acciones lm-admin-nav ${menuAbierto ? 'lm-admin-nav-open' : ''}`}>
+        <nav id="admin-menu" aria-label="Administración" ref={barraLateral} className={`admin-acciones lm-admin-nav ${menuAbierto ? 'lm-admin-nav-open' : ''}`}>
           <button type="button" className="lm-admin-collapse" onClick={() => setMenuCompacto(!menuCompacto)} aria-label={menuCompacto ? 'Ampliar menú' : 'Plegar menú'} aria-expanded={!menuCompacto}><Menu size={18} /></button>
           <span className="lm-admin-nav-label">GESTIÓN DEL LOCAL</span>
           <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'inicio' ? 'page' : undefined} onClick={() => irA('inicio')}><LayoutDashboard size={18} /> Inicio</button>
@@ -448,8 +494,9 @@ const Inventario: React.FC = () => {
           <button type="button" className="admin-boton admin-boton-claro" onClick={salir}>
             <LogOut size={16} /> Salir
           </button>
-        </div>
+        </nav>
       </header>
+      {menuAbierto && <div className="lm-admin-velo" aria-hidden="true" onClick={cerrarMenu} />}
 
       <div className="lm-admin-content">
       <div className="lm-admin-stats" aria-label="Resumen de inventario">
@@ -646,12 +693,15 @@ const Inventario: React.FC = () => {
         />
       )}
       </div>
-      <nav className="lm-admin-bottom" aria-label="Navegación rápida">
+      <nav ref={barraInferior} className="lm-admin-bottom" aria-label="Navegación rápida">
         <button aria-current={seccion === 'inicio' ? 'page' : undefined} onClick={() => irA('inicio')}><LayoutDashboard size={20}/>Inicio</button>
         <button aria-current={seccion === 'carta' ? 'page' : undefined} onClick={() => irA('carta')}><Pencil size={20}/>Carta</button>
         <button aria-current={seccion === 'disponibilidad' ? 'page' : undefined} onClick={() => irA('disponibilidad')}><Package size={20}/>Stock</button>
         <Link href="/admin/cocina"><ClipboardList size={20}/>Cocina</Link>
-        <button aria-expanded={menuAbierto} onClick={() => setMenuAbierto(!menuAbierto)}><Menu size={20}/>Más</button>
+        <button aria-expanded={menuAbierto} aria-controls="admin-menu" onClick={(evento) => {
+          activadorMenu.current = evento.currentTarget;
+          setMenuAbierto(!menuAbierto);
+        }}><Menu size={20}/>Más</button>
       </nav>
     </div>
   );

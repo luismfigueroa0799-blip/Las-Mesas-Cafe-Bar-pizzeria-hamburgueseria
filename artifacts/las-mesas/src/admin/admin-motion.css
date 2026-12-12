@@ -1,36 +1,93 @@
-.lm-admin-workspace .lm-admin-bottom button,
-.lm-admin-workspace .lm-admin-nav :is(button, a),
-.lm-admin-workspace .lm-admin-menu-toggle {
-  transition: transform 180ms ease, background-color 220ms ease, box-shadow 220ms ease;
+.admin.admin.lm-admin-workspace {
+  --lm-nav: #501e30;
+  --lm-gold: #f0cb83;
 }
-.lm-admin-workspace :is(.lm-admin-bottom, .lm-admin-nav) :is(button, a) svg {
-  transition: transform 300ms cubic-bezier(.2,.8,.3,1.4);
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) {
+  isolation: isolate;
+  background: linear-gradient(155deg, #68283d, var(--lm-nav) 50%, #411726);
 }
-.lm-admin-workspace :is(.lm-admin-bottom, .lm-admin-nav) :is(button, a):active {
-  transform: scale(.94);
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom)[data-resaltado="visible"]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto auto 0;
+  width: var(--activo-ancho);
+  height: var(--activo-alto);
+  transform: translate(var(--activo-x), var(--activo-y));
+  border-radius: 12px;
+  pointer-events: none;
+  background: #e8ba6b42;
+  box-shadow: inset 0 0 0 1px #f4cd8480, 0 0 14px #f2bf442c;
+  transition: transform 250ms cubic-bezier(.2,.8,.2,1), width 250ms, height 250ms;
 }
-.lm-admin-workspace .lm-admin-bottom [aria-current="page"] svg,
-.lm-admin-workspace .lm-admin-bottom [aria-expanded="true"] svg {
-  transform: translateY(-3px) scale(1.12);
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) [aria-current="page"] {
+  color: #ffebc5 !important;
+  background: transparent;
 }
-.lm-admin-workspace .lm-admin-bottom [aria-current="page"] {
-  box-shadow: inset 0 -3px #c29758;
+.admin.lm-admin-workspace .lm-admin-nav [aria-current="page"] svg { color: #ffda92; }
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) :is(button, a) {
+  transition: background-color 200ms ease, transform 150ms ease;
 }
-@media (hover: hover) {
-  .lm-admin-workspace .lm-admin-nav :is(button, a):hover svg { transform: translateY(-2px); }
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) :is(button, a) svg {
+  transition: transform 250ms ease;
 }
-.lm-admin-workspace .lm-admin-nav-open {
-  animation: lm-menu-reveal 260ms ease-out both;
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) :is(button, a):active {
+  transform: scale(.96);
 }
-@keyframes lm-menu-reveal {
-  from { opacity: 0; translate: 0 8px; }
-  to { opacity: 1; translate: 0 0; }
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) [aria-current="page"] svg {
+  transform: translateY(-2px);
+}
+.admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) :is(button, a):focus-visible {
+  outline: 2px solid #ffda92;
+  outline-offset: -2px;
+}
+.lm-admin-velo { display: none; }
+@media (max-width: 700px), (max-width: 1024px) and (orientation: portrait) {
+  .admin.lm-admin-workspace .lm-admin-nav {
+    display: flex;
+    position: fixed;
+    inset: auto 8px calc(72px + env(safe-area-inset-bottom)) 8px;
+    z-index: 65;
+    width: auto;
+    max-height: min(60dvh, 32rem);
+    border-radius: 18px;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 240ms ease, transform 240ms ease, visibility 240ms;
+  }
+  .admin.lm-admin-workspace .lm-admin-nav-open {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0);
+    box-shadow: 0 12px 32px #2c131b60;
+  }
+  .lm-admin-nav-open > :is(button, a):nth-child(-n+7) {
+    animation: lm-admin-opcion 260ms ease both;
+  }
+  .lm-admin-nav-open > :nth-child(4) { animation-delay: 24ms; }
+  .lm-admin-nav-open > :nth-child(5) { animation-delay: 48ms; }
+  .lm-admin-nav-open > :nth-child(6) { animation-delay: 72ms; }
+  .lm-admin-nav-open > :nth-child(7) { animation-delay: 96ms; }
+  .lm-admin-velo { display: block; position: fixed; inset: 0; z-index: 64; background: #22121b60; }
+}
+@keyframes lm-admin-opcion {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin.lm-admin-workspace { transition: grid-template-columns 250ms ease; }
+  .admin.lm-admin-workspace .lm-admin-nav { transition-property: width, opacity, transform, visibility; transition-duration: 240ms; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lm-admin-workspace .lm-admin-nav-open { animation: none; }
-  .lm-admin-workspace :is(.lm-admin-bottom, .lm-admin-nav, .lm-admin-menu-toggle),
-  .lm-admin-workspace :is(.lm-admin-bottom, .lm-admin-nav) :is(button, a, svg) {
+  .admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom),
+  .admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom)::before,
+  .admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom) :is(button, a, svg) {
+    animation: none;
     transition: none;
-    transform: none !important;
+    transform: none;
+  }
+  .admin.lm-admin-workspace :is(.lm-admin-nav, .lm-admin-bottom)::before {
+    transform: translate(var(--activo-x), var(--activo-y));
   }
 }

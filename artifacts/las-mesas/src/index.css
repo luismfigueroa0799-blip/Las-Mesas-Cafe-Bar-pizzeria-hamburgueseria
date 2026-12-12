@@ -3134,7 +3134,7 @@ html.dark .lm-admin-quick svg { color:#e3c36e; }
 html.dark .lm-admin-workspace .admin-switch { color:#8bd6a7; }
 html.dark .lm-admin-workspace .admin-switch-off { color:#ff9c91; }
 .lm-admin-menu-toggle,.lm-admin-bottom { display:none; }
-@media(max-width:900px) {
+@media (max-width: 700px), (max-width: 1024px) and (orientation: portrait) {
  .admin.lm-admin-workspace { display:block; }
  .lm-admin-workspace > .admin-head { flex-wrap:wrap; padding:16px 12px 20px; }
  .lm-admin-workspace .admin-logo { flex:1; }
