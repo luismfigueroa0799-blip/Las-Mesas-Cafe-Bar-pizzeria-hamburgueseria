@@ -220,7 +220,7 @@ html.dark .barra-page .barra-estado-filtros button span { color: #f5f0e6 !import
 html.dark .barra-page .barra-live.sin-conexion { color: #ffb6ad !important; }
 @media (max-width: 780px) { .barra-estado-filtros { margin-top: -8px; } }
 
-.barra-pedido .barra-bebidas-listas {
+.barra-pedido .barra-accion-pedido {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -237,6 +237,6 @@ html.dark .barra-page .barra-live.sin-conexion { color: #ffb6ad !important; }
   font-weight: 750;
   cursor: pointer;
 }
-.barra-pedido .barra-bebidas-listas:hover:not(:disabled) { background: #ffdfa0; }
-.barra-pedido .barra-bebidas-listas:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
-.barra-pedido .barra-bebidas-listas:disabled { background: #e2d7c1; color: #4b3b28; cursor: wait; }
+.barra-pedido .barra-accion-pedido:hover:not(:disabled) { background: #ffdfa0; }
+.barra-pedido .barra-accion-pedido:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
+.barra-pedido .barra-accion-pedido:disabled { background: #e2d7c1; color: #4b3b28; cursor: wait; }

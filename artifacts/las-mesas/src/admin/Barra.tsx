@@ -387,10 +387,10 @@ const Barra: React.FC = () => {
                 <div className="barra-lineas">
                   {!pedido.requiereBarra&&<p>No hay bebidas para preparar.</p>}
                   {pedido.barraLista&&<p><strong>Bebidas listas</strong></p>}
-                  {puedeMarcar&&<button type="button" className="barra-bebidas-listas" disabled={guardandoBarra!==null} onClick={()=>void marcarBebidas(pedido.id)}><Check size={19} aria-hidden="true" />{guardandoBarra===pedido.id?'Guardando…':'Marcar bebidas listas'}</button>}
+                  {puedeMarcar&&<button type="button" className="barra-accion-pedido" disabled={guardandoBarra!==null} onClick={()=>void marcarBebidas(pedido.id)}><Check size={19} aria-hidden="true" />{guardandoBarra===pedido.id?'Guardando…':'Marcar bebidas listas'}</button>}
                   {lineas.map((linea) => <div className="barra-linea" key={linea.key}><span>{linea.cantidad}×</span><div><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</div><b>{euros(linea.subtotal)}</b></div>)}
                 </div>
-                {entrega && <button type="button" className="cm-primary" disabled={guardandoBarra !== null} onClick={() => void actualizarEntrega(pedido.id, entrega.estado)}>{guardandoBarra === pedido.id ? 'Guardando…' : entrega.texto}</button>}
+                {entrega && <button type="button" className="barra-accion-pedido" disabled={guardandoBarra !== null} onClick={() => void actualizarEntrega(pedido.id, entrega.estado)}>{guardandoBarra === pedido.id ? 'Guardando…' : entrega.texto}</button>}
                 <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div><div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver factura</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir factura</button></div></div>
               </article>
             );
