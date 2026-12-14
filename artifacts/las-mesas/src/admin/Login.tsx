@@ -11,27 +11,6 @@ import { LockKeyhole, Mail } from 'lucide-react';
  * de dispositivo en el servidor.
  */
 
-/**
- * URLs donde vive esta web con la API (el proyecto de Vercel).
- *
- * El dominio propio apunta al proyecto estatico, que no tiene ni la API ni
- * esta pagina: si se abre el panel ahi, el login no puede funcionar y hay
- * que decirlo en vez de fallar en silencio.
- */
-export const URLS_CON_API = [
-  'las-mesas-cafe-bar-pizzeria-hamburg-psi.vercel.app',
-  'las-mesas-cafe-bar-pizzeria-hamburgueseria-7l1h-git-main-luism4.vercel.app',
-  'las-mesas-cafe-bar-pizzeria-hamburgueseria-7l1h-cgcz0at74.vercel.app',
-];
-
-/** True si la pagina se ha abierto en un sitio que no tiene la API. */
-export function sitioSinApi(): boolean {
-  if (typeof window === 'undefined') return false;
-  const host = window.location.host.toLowerCase();
-  if (host.includes('localhost') || host.includes('127.0.0.1')) return false;
-  return !URLS_CON_API.some((u) => host.includes(u));
-}
-
 export function guardarToken(token: string) {
   try {
     // Solo guardamos un marcador de interfaz; la credencial real vive en una
@@ -78,7 +57,6 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
   const [esperaReenvio, setEsperaReenvio] = useState(0);
   const [codigoDispositivo, setCodigoDispositivo] = useState('');
 
-  const sinApi = sitioSinApi();
   const accesoCamarero = destino === '/camarero';
   const accesoRepartidor = destino === '/admin/repartidor';
   const accesoAdmin = !accesoRepartidor && !accesoCamarero && destino !== '/admin/cocina' && destino !== '/admin/barra';
@@ -157,8 +135,7 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
       if (!datos) {
         setError('La respuesta del servidor no es válida');
         setDetalle(
-          `HTTP ${r.status}. Si estas en lasmesasbarcafet.com (el sitio estatico, ` +
-            `sin API), abre el panel en https://${URLS_CON_API[0]}/admin/inventario`,
+          `HTTP ${r.status}. Comprueba la red y vuelve a abrir el panel desde la web de Las Mesas.`,
         );
         return;
       }
@@ -190,21 +167,6 @@ const Login: React.FC<{ destino?: string; aviso?: string }> = ({ destino = '/adm
 
   return (
     <div className="admin-login">
-      {sinApi && (
-        <p className="admin-error admin-error-fuerte">
-          Has abierto el panel en un sitio que no tiene la API (el dominio propio
-          apunta al proyecto estatico).{' '}
-          <a
-            href={'https://' + URLS_CON_API[0] + (accesoCamarero ? '/camarero' : '/admin/inventario')}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Abrelo aqui
-          </a>
-          .
-        </p>
-      )}
-
       <form
         className={`admin-card admin-card-corta${accesoAdmin ? ' admin-login-animado' : ''}${accesoConfirmado ? ' admin-login-confirmado' : ''}`}
         onSubmit={entrar}

@@ -395,7 +395,7 @@ const Barra: React.FC = () => {
                   {lineas.map((linea) => <div className="barra-linea" key={linea.key}><span>{linea.cantidad}×</span><div><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</div><b>{euros(linea.subtotal)}</b></div>)}
                 </div>
                 {entrega && <button type="button" className="barra-accion-pedido" disabled={guardandoBarra !== null} onClick={() => void actualizarEntrega(pedido.id, entrega.estado)}>{guardandoBarra === pedido.id ? 'Guardando…' : entrega.texto}</button>}
-                <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div>{pedido.estadoPago==='efectivo_pendiente' ? <BotonCobro pedido={pedido} cobro={cobro}/> : <div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver factura</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir factura</button></div>}</div>
+                <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div>{pedido.estadoPago==='efectivo_pendiente' ? <BotonCobro pedido={pedido} cobro={cobro}/> : <div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver ticket</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir ticket</button></div>}</div>
               </article>
             );
           })}
@@ -403,14 +403,14 @@ const Barra: React.FC = () => {
       </section>
 
       {factura && <div className="barra-factura-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFacturaId(null); }}>
-        <section className="barra-factura-dialog" role="dialog" aria-modal="true" aria-label={`Factura del pedido ${factura.codigo}`}>
+        <section className="barra-factura-dialog" role="dialog" aria-modal="true" aria-label={`Ticket del pedido ${factura.codigo}`}>
           <div className="barra-factura-acciones"><button type="button" onClick={() => setFacturaId(null)}><X size={16} /> Cerrar</button><button type="button" className="principal" onClick={() => window.print()}><Printer size={16} /> Imprimir / Guardar PDF</button></div>
           <article className="barra-factura-hoja">
-            <header className="barra-factura-cabecera"><div><p>LAS MESAS · CAFÉ &amp; BAR</p><h2>Factura del pedido</h2><span>Pintor Antonio Padrón, 59 · Las Mesas Bajas</span><span>+34 928 896 097</span></div><div className="barra-factura-numero"><small>N.º de pedido</small><strong>{factura.codigo || `#${factura.id}`}</strong><small>{fechaPedido(factura.fecha)}</small></div></header>
+            <header className="barra-factura-cabecera"><div><p>LAS MESAS · CAFÉ &amp; BAR</p><h2>Ticket del pedido</h2><span>Pintor Antonio Padrón, 59 · Las Mesas Bajas</span><span>+34 928 896 097</span></div><div className="barra-factura-numero"><small>N.º de pedido</small><strong>{factura.codigo || `#${factura.id}`}</strong><small>{fechaPedido(factura.fecha)}</small></div></header>
             <div className="barra-factura-cliente"><div><small>Cliente</small><strong>{factura.cliente || 'Cliente de mostrador'}</strong></div>{factura.telefono && <div><small>Teléfono</small><strong>{factura.telefono}</strong></div>}<div><small>Servicio</small><strong>{etiquetaTipo(factura)}</strong></div>{tipoPedido(factura)==='domicilio' && factura.direccion && <div><small>Dirección</small><strong>{factura.direccion}</strong></div>}</div>
             <table className="barra-factura-tabla"><thead><tr><th>Artículo</th><th>Cant.</th><th>Precio</th><th>Importe</th></tr></thead><tbody>{articulosFactura.map((linea) => <tr key={linea.key}><td><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</td><td>{linea.cantidad}</td><td>{euros(linea.precio)}</td><td>{euros(linea.subtotal)}</td></tr>)}</tbody></table>
             <div className="barra-factura-total"><span>Total del pedido</span><strong>{euros(factura.total)}</strong></div>
-            <footer className="barra-factura-pie"><Check size={15} /> Documento asociado al pedido {factura.codigo || `#${factura.id}`} · Pago: {nombreEstado(factura.estadoPago || 'pendiente')}</footer>
+            <footer className="barra-factura-pie"><Check size={15} /> Justificante del pedido {factura.codigo || `#${factura.id}`} · Pago: {nombreEstado(factura.estadoPago || 'pendiente')}</footer>
           </article>
         </section>
       </div>}

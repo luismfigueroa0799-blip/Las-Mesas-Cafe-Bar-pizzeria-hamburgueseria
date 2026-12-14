@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { tablaCaja, prepararCaja, cobrarEfectivo } from '../api/_efectivo.js';
 import { leerJornada,modificarJornada } from '../api/_jornada-diaria.js';
 import { SQL_JORNADA } from '../api/_jornada-migracion.js';
 import { diaOperativo } from '../src/admin/dia-operativo.ts';
@@ -13,7 +14,7 @@ await db.exec(`create table public.pedidos(id integer primary key,id_pedido text
 tipo_entrega text,estado text,estado_cocina text default 'pendiente',barra_listo boolean default false);
 create table public.camarero_comandas(id uuid primary key,mesa int,creada_en timestamptz not null,total_cent int,cocina_listo boolean,barra_listo boolean,servida_en timestamptz);`);
 await db.exec(readFileSync(new URL('../docs/migrations/jornada-diaria.sql',import.meta.url),'utf8'));
-assert.equal(SQL_JORNADA,readFileSync(new URL('../docs/migrations/jornada-diaria.sql',import.meta.url),'utf8'));
+assert.equal(SQL_JORNADA,readFileSync(new URL('../docs/migrations/jornada-diaria.sql',import.meta.url),'utf8').replace(/\r\n/g,'\n'));
 await db.exec(SQL_JORNADA); // safe rerun
 const today=(await db.query('select public.fecha_jornada_instante(now())::text as fecha')).rows[0].fecha;
 const yesterday=(await db.query("select ($1::date - 1)::text as fecha",[today])).rows[0].fecha;
@@ -48,6 +49,20 @@ assert.ok((await leerJornada(db,yesterday)).bloqueos.some((x:any)=>x.detalle.inc
 await db.exec("update pedidos set estado_cocina='entregado' where id=5");
 await cambio(yesterday,{accion:'cerrar'});
 assert.equal((await db.query('select revision from jornada_cierres where fecha=$1 order by revision',[yesterday])).rows.length,2);
+await prepararCaja(db);
+await db.exec("insert into pedidos values(6,'QR-6',now(),13.70,'mesa','pendiente','servido',true)");
+await db.query(`insert into ${tablaCaja}(clave,huella,pedido,mesa) values($1,'prueba',6,6)`,[crypto.randomUUID()]);
+const pendiente=await leerJornada(db,today);
+assert.equal(pendiente.resumen.pendienteEfectivo,1370);
+assert.equal(pendiente.resumen.cobrado,3100);
+assert.match(pendiente.bloqueos[0].detalle,/Mesa 6.*efectivo en barra/);
+await assert.rejects(cambio(today,{accion:'cerrar'}),/quedan 1/);
+for(let i=0;i<2;i++)assert.equal(await cobrarEfectivo(pool,6,1370,'Barra'),true);
+const registrada=await leerJornada(db,today);
+assert.equal(registrada.resumen.pendienteEfectivo,0);
+assert.equal(registrada.resumen.cobrado,4470);
+assert.equal(registrada.resumen.efectivo,3220);
+assert.equal(registrada.resumen.online,1250);
 await cambio(today,{accion:'cerrar'});
 assert.equal((await leerJornada(db,today)).dia.estado,'cerrada');
 await assert.rejects(cambio(today,{accion:'abrir'}),/cerrada/);

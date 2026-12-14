@@ -18,12 +18,15 @@ const limite=`with intervalo as (
 )`;
 const operarFila=(f:any)=>({...f,total_cent:Number(f.total_cent??0),cobrado:Boolean(f.cobrado)});
 export async function leerJornada(db:DB,fecha:string){
+  const hayCaja=Boolean((await db.query("select to_regclass($1) as tabla",[tablaCaja])).rows[0]?.tabla);
   const [dia,web,mesa,cobros,facturas,ultimos]=await Promise.all([
     db.query('select fecha::text,abierta_en,abierta_por,estado,cerrada_en from public.jornadas_local where fecha=$1',[fecha]),
-    db.query(limite+` select p.id::text as id,p.id_pedido as codigo,coalesce(to_jsonb(p)->>'mesa',to_jsonb(p)->>'mesa_id') as mesa,
+    db.query(limite+` select p.id::text as id,p.id_pedido as codigo,coalesce(e.mesa::text,to_jsonb(p)->>'mesa',to_jsonb(p)->>'mesa_id') as mesa,
+      (e.pedido is not null) as efectivo,
       p.fecha,p.tipo_entrega,p.estado,p.estado_cocina,round(p.total::numeric*100)::bigint as total_cent,jc.motivo,
       (c.referencia is not null) as cobrado
       from public.pedidos p cross join intervalo i
+      left join ${hayCaja?tablaCaja:'(select null::bigint as pedido,null::smallint as mesa where false)'} e on e.pedido=p.id
       left join public.jornada_cancelaciones jc on jc.origen='pedido' and jc.referencia=p.id::text
       left join public.jornada_cobros c on c.origen='pedido' and c.referencia=p.id::text
       where p.fecha>=i.desde and p.fecha<i.hasta order by p.fecha`,[fecha]),
@@ -42,12 +45,12 @@ export async function leerJornada(db:DB,fecha:string){
   const pedidos=web.rows.map(operarFila), comandas=mesa.rows.map(operarFila);
   const bloqueos:{origen:string;id:string;detalle:string}[]=[];
   for(const p of pedidos){
-    const ref=p.codigo||p.id;
+    const ref=p.efectivo?'Mesa '+p.mesa+' ('+p.codigo+')':p.codigo||p.id;
     if(pagoValido(p.estado)){
       if(!p.cobrado)bloqueos.push({origen:'pedido',id:p.id,detalle:`Pedido ${ref}: pagado en el sistema, pero sin fecha de cobro registrada.`});
       if(!terminal(p.estado_cocina))bloqueos.push({origen:'pedido',id:p.id,detalle:`Pedido ${ref}: falta terminar o entregar.`});
     }else if(!noCobrable(p.estado)&&!p.motivo){
-      bloqueos.push({origen:'pedido',id:p.id,detalle:`Pedido ${ref}: confirmar si se cobró o si no se realizó.`});
+      bloqueos.push({origen:'pedido',id:p.id,detalle:p.efectivo?`${ref}: falta cobrar en efectivo en barra.`:`Pedido ${ref}: confirmar si se cobró o si no se realizó.`});
     }
   }
   for(const m of comandas){
@@ -60,6 +63,7 @@ export async function leerJornada(db:DB,fecha:string){
   const total=(a:any[])=>a.reduce((s,x)=>s+x.importe_cent,0);
   return {fecha,dia:dia.rows[0]??null,comandas,pedidos,cobros:C,facturas:F,historial:ultimos.rows,bloqueos,resumen:{
     comandas:comandas.length+pedidos.length,cobrado:total(C),facturado:total(F),
+    pendienteEfectivo:pedidos.filter(p=>p.efectivo&&!p.cobrado&&!p.motivo&&p.estado==='pendiente').reduce((s,p)=>s+p.total_cent,0),
     efectivo:total(C.filter(x=>x.metodo==='efectivo')),
     terminal:total(C.filter(x=>x.metodo==='terminal')),
     online:total(C.filter(x=>x.metodo==='credito_web')),sinFactura:C.filter(x=>!x.factura).length,

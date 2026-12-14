@@ -1,6 +1,7 @@
+import { tipoPedido } from '../../api/_pedido-operativo';
 import { useEffect, useRef, useState } from 'react';
 import './jornada-diaria.css';
-type Movimiento={id:string;mesa?:number;codigo?:string;fecha:string;estado?:string;estado_cocina?:string;tipo_entrega?:string;
+type Movimiento={efectivo?:boolean;id:string;mesa?:number;codigo?:string;fecha:string;estado?:string;estado_cocina?:string;tipo_entrega?:string;
   servida_en?:string;cancelada_en?:string;total_cent:number;cobrado:boolean;motivo?:string};
 type Cobro={origen:string;referencia:string;cobrado_en:string;metodo:string;importe_cent:number;factura?:string};
 type Factura={numero:string;origen:string;referencia:string;registrada_en:string;importe_cent:number};
@@ -8,7 +9,7 @@ type Datos={
   fecha:string;hoy:string;dia?:{estado:string;abierta_en:string;cerrada_en?:string};
   comandas:Movimiento[];pedidos:Movimiento[];cobros:Cobro[];facturas:Factura[];
   historial:{fecha:string;estado:string}[];bloqueos:{origen:string;id:string;detalle:string}[];
-  resumen:{comandas:number;cobrado:number;facturado:number;efectivo:number;terminal:number;online:number;sinFactura:number};
+  resumen:{pendienteEfectivo:number;comandas:number;cobrado:number;facturado:number;efectivo:number;terminal:number;online:number;sinFactura:number};
 };
 type Accion={tipo:'cerrar'}|{tipo:'cobrar_comanda';ref:Movimiento}|{tipo:'cancelar';ref:Movimiento;origen:'camarero'|'pedido'}|{tipo:'factura';ref:Cobro};
 const fmt=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
@@ -59,9 +60,8 @@ function ResumenVentas({ datos }: { datos: Datos }) {
       franjas.set(etiqueta, (franjas.get(etiqueta) ?? 0) + cobro.importe_cent);
     }
     const pedido = pedidos.get(String(cobro.referencia));
-    const tipo = cobro.origen === 'camarero' || pedido?.mesa || pedido?.tipo_entrega === 'mesa' ? 'Mesa'
-      : pedido?.tipo_entrega === 'domicilio' ? 'Domicilio'
-      : pedido?.tipo_entrega === 'recogida' ? 'Recogida en local' : 'Otros';
+    const servicioCobrado = cobro.origen==='camarero'?'mesa':tipoPedido({mesa:pedido?.mesa,tipoEntrega:pedido?.tipo_entrega});
+    const tipo = servicioCobrado==='mesa'?'Mesa':servicioCobrado==='domicilio'?'Domicilio':servicioCobrado==='recogida'?'Recogida en local':'Otros';
     servicios.set(tipo, (servicios.get(tipo) ?? 0) + cobro.importe_cent);
   }
   const puntos = [...franjas].sort(([a], [b]) => a.localeCompare(b));
@@ -196,6 +196,7 @@ export default function JornadaDiaria(){
       {datos.bloqueos.length>0&&<div><h2>Qué falta para cerrar</h2><ul>{datos.bloqueos.map((b,i)=><li key={b.origen+b.id+i}>{b.detalle}</li>)}</ul></div>}
     </section>
     <ResumenVentas datos={datos} />
+    {datos.resumen.pendienteEfectivo>0&&<p role="status"><strong>Por cobrar en barra: {dinero(datos.resumen.pendienteEfectivo)} en efectivo</strong> (fuera del total cobrado)</p>}
     <p>Efectivo {dinero(datos.resumen.efectivo)} · Terminal {dinero(datos.resumen.terminal)} · Web {dinero(datos.resumen.online)}</p>
     <p className="jornada-nota">Registro interno. No emite facturas, no cobra y no ejecuta devoluciones.</p>
     <nav aria-label="Vistas" className="jornada-tabs">{(['movimientos','cobros','facturas'] as const).map(x=>
@@ -214,7 +215,7 @@ export default function JornadaDiaria(){
       {!datos.pedidos.length&&<p>Aún no hay pedidos de la web en esta jornada.</p>}
       <ul className="jornada-lista">{datos.pedidos.map(m=><li key={m.id}>
         <strong>{m.codigo||m.id} · {servicio(m)} · {dinero(m.total_cent)}</strong>
-        <span>{pagado(m.estado)?(finalizado(m.estado_cocina)?'Pagado y terminado':'Pagado · falta terminar'):m.motivo?'No realizado: '+m.motivo:cerradoSinPago(m.estado)?'Sin cobro · cerrado':'Pago sin confirmar'}</span>
+        <span>{m.efectivo && m.cobrado && "Efectivo recibido. "}{pagado(m.estado)?(finalizado(m.estado_cocina)?'Pagado y terminado':'Pagado · falta terminar'):m.motivo?'No realizado: '+m.motivo:cerradoSinPago(m.estado)?'Sin cobro · cerrado' :m.efectivo?'Efectivo pendiente de cobro en barra':'Pago sin confirmar'}</span>
         {!enCerrado&&!pagado(m.estado)&&!m.motivo&&!cerradoSinPago(m.estado)&&<button disabled={guardando} onClick={()=>abrirModal({tipo:'cancelar',ref:m,origen:'pedido'})}>Anotar que no se realizó</button>}
       </li>)}</ul>
     </section>}
