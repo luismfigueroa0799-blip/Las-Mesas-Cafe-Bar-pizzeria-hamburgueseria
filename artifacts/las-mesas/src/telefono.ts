@@ -49,5 +49,5 @@ export function normalizarTelefono(valor: string | number | undefined | null): s
 /** Comprueba que un teléfono tiene entre 9 y 15 dígitos. */
 export function telefonoValido(valor: string | number | undefined | null): boolean {
   const digitos = soloDigitos(valor);
-  return digitos.length >= 9 && digitos.length <= 15;
+  return /^\+?[0-9 ()-]+$/.test(String(valor ?? '').trim()) && digitos.length >= 9 && digitos.length <= 15;
 }

@@ -1,38 +1,6 @@
-import { vincular, entornoValido } from './_pagos.js';
+import { vincular, entornoValido, conexion } from './_pagos.js';
 import { rechazo } from './_servicios.js';
-// Creación de la sesión de pago.
-//
-// El flujo es el mismo que usa la app de hamburguesería/pizzería:
-//
-//   1. Esta API valida los datos y los envia al webhook de n8n
-//      (crear-pedido-domicilio), que es quien:
-//        - comprueba el horario de atencion,
-//        - recalcula los precios contra la tabla `productos` de Supabase
-//          (el cliente nunca envia precios),
-//        - inserta el pedido en la tabla `pedidos`,
-//        - crea la sesion de Stripe con su metadata
-//          (pedido_id, cliente_nombre, cliente_telefono, direccion, ...)
-//        - y devuelve { ok, pedido_id, total_cents, checkout_url }.
-//
-//   2. El navegador redirige al checkout_url.
-//
-//   3. Cuando el cliente paga, Stripe avisa a n8n (trigger "Pago completado
-//      en Stripe"), que ya encuentra el pedido en la tabla `pedidos` y
-//      notifica por Telegram y email.
-//
-// Delegar en n8n tiene una ventaja clave: el metadata de Stripe lo genera el
-// propio flujo, sin el limite de 500 caracteres por valor que impose Stripe.
-//
-// Variables de entorno:
-//   N8N_WEBHOOK_URL       → webhook de n8n que crea el pedido
-//   N8N_WEBHOOK_URL_TEST  → opcional, para pruebas
-//
-// IMPORTANTE: las serverless functions de Vercel usan el estilo Node (req, res).
-// Si se devuelve un objeto Response en vez de llamar a res.end(), la peticion
-// nunca se completa.
-//
-// Tipos globales mínimos para que este archivo compile con cualquier tsconfig
-// (sin depender de "lib": ["dom"] ni de @types/node).
+// La web crea el pedido en Neon y una sesión Stripe. n8n recibe los datos al confirmar el pago.
 type Global = Record<string, any>;
 
 const g = globalThis as unknown as Global;
@@ -88,12 +56,6 @@ async function hashPremio(token: string): Promise<string> {
 
 // ── Configuracion comun (inline: Vercel no empaqueta imports fuera de api/) ──
 
-/** Webhook de n8n que crea el pedido y devuelve la url de la pasarela de Stripe. */
-const N8N_WEBHOOK_POR_DEFECTO =
-  'https://barcafeteria.app.n8n.cloud/webhook/crear-pedido-domicilio';
-/** Version de pruebas (solo responde una llamada tras "Execute workflow"). */
-const N8N_WEBHOOK_TEST_POR_DEFECTO =
-  'https://barcafeteria.app.n8n.cloud/webhook-test/crear-pedido-domicilio';
 /** Proyecto de Supabase (misma base de datos que usa el flujo de n8n). */
 const SUPABASE_URL_POR_DEFECTO = 'https://fohxajfpnriusuybdteu.supabase.co';
 
@@ -104,17 +66,6 @@ function esUrlValida(valor: string | undefined): boolean {
   if (texto.includes('<') || texto.includes('>')) return false;
   if (texto.includes('cambiar') || texto.includes('PEGAR_AQUI')) return false;
   return /^https?:\/\/[^\s]+$/.test(texto);
-}
-
-/** URL del webhook de n8n (la del entorno si es valida, si no la de por defecto). */
-function urlWebhookN8n(produccion = true): string {
-  const env = entorno();
-  const configurada = (produccion ? env.N8N_WEBHOOK_URL : env.N8N_WEBHOOK_URL_TEST) ?? '';
-  if (esUrlValida(configurada)) return configurada.trim().replace(/\/+$/, '');
-  return (produccion ? N8N_WEBHOOK_POR_DEFECTO : N8N_WEBHOOK_TEST_POR_DEFECTO).replace(
-    /\/+$/,
-    '',
-  );
 }
 
 /** URL de Supabase (la del entorno si es valida, si no la de por defecto). */
@@ -137,7 +88,6 @@ function configSupabase(): { url: string; key: string } | null {
   return { url: urlSupabase(), key };
 }
 
-
 /** Envía la respuesta y cierra la petición. */
 function responder(res: Res, cuerpo: unknown, estado = 200): void {
   res.status(estado);
@@ -154,11 +104,6 @@ function log(...args: unknown[]): void {
 function info(...args: unknown[]): void {
   const c = g.console;
   if (c && typeof c.log === 'function') c.log(...args);
-}
-
-/** Quita barras finales y espacios para poder concatenar rutas sin duplicar. */
-function limpiarUrl(url: string): string {
-  return String(url).trim().replace(/\/+$/, '');
 }
 
 /**
@@ -264,40 +209,6 @@ async function resolverIds(
   } catch (error) {
     log('[checkout] no se pudieron resolver los ids por nombre:', error);
     return null;
-  }
-}
-
-/**
- * Extrae el id de sesion de la url de checkout de Stripe.
- * Ejemplo: https://checkout.stripe.com/c/pay/cs_test_abc123 -> cs_test_abc123
- */
-function idSesionDeUrl(url: string): string {
-  const coincidencia = /(cs_[a-zA-Z0-9_]+)/.exec(String(url ?? ''));
-  return coincidencia ? coincidencia[1] : '';
-}
-
-/**
- * Consulta la sesion en Stripe para quedarse con su payment_intent.
- *
- * Es importante: el trigger "Pago completado en Stripe" de n8n localiza el
- * pedido en la tabla `pedidos` por `payment_intent` (columna
- * stripe_payment_intent). Si no lo rellenamos, el flujo no encuentra el pedido
- * y notifica con los datos vacios.
- */
-async function obtenerPaymentIntent(sessionId: string): Promise<string> {
-  const secretKey = entorno().STRIPE_SECRET_KEY;
-  if (!secretKey || !sessionId) return '';
-  try {
-    const r = await g.fetch(
-      'https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(sessionId),
-      { headers: { Authorization: 'Bearer ' + secretKey } },
-    );
-    if (!r.ok) return '';
-    const datos: any = await r.json();
-    return String(datos?.payment_intent ?? '');
-  } catch (error) {
-    log('[checkout] no se pudo consultar la sesion de Stripe:', error);
-    return '';
   }
 }
 
@@ -443,24 +354,6 @@ function anadirParametros(destino: string[], prefijo: string, valor: unknown): v
   destino.push(prefijo + '=' + encodeURIComponent(String(valor)));
 }
 
-/**
- * Ultimo error al crear la sesion de Stripe. Se guarda para poder devolverlo
- * al navegador en vez de un mensaje generico.
- */
-let ultimoErrorStripe = '';
-
-/**
- * Crea una sesion de pago de Stripe con las urls de retorno de nuestra web.
- *
- * El flujo de n8n deja las suyas fijas en example.com y Stripe no deja
- * cambiarlas despues de crear la sesion, asi que se crea una sesion propia
- * con los mismos articulos, las urls correctas y el pedido plano en el
- * metadata (asi lo leen tanto el trigger de Stripe de n8n como nuestra
- * pagina de confirmacion).
- *
- * Si algo falla se devuelve null y se sigue usando la sesion de n8n, que
- * siempre funciona.
- */
 async function crearSesionStripePropia(
   lineas: Array<{ nombre: string; cantidad: number; precio: number }>,
   metadata: Record<string, string>,
@@ -471,11 +364,11 @@ async function crearSesionStripePropia(
 ): Promise<{ id: string; url: string } | null> {
   const secretKey = entorno().STRIPE_SECRET_KEY;
   if (!secretKey) {
-    ultimoErrorStripe = 'Falta STRIPE_SECRET_KEY en el servidor';
+
     return null;
   }
   if (!lineas.length) {
-    ultimoErrorStripe = 'El pedido no tiene articulos';
+
     return null;
   }
 
@@ -523,25 +416,25 @@ async function crearSesionStripePropia(
 
     const texto = await r.text();
     if (!r.ok) {
-      ultimoErrorStripe = `Stripe ${r.status}: ${texto.slice(0, 400)}`;
+
       log('[checkout] Stripe no acepto la sesion propia:', r.status, texto.slice(0, 400));
       return null;
     }
     const datos: any = JSON.parse(texto);
     if (totalEsperadoCentimos !== undefined &&
         (datos.amount_total !== totalEsperadoCentimos || datos.currency !== 'eur')) {
-      ultimoErrorStripe = 'Stripe devolvió un importe distinto del total confirmado.';
+
       return null;
     }
     const url = String(datos?.url ?? '');
     if (!url) {
-      ultimoErrorStripe = 'Stripe no devolvio la url de la sesion';
+
       return null;
     }
-    ultimoErrorStripe = '';
+
     return { id: String(datos?.id ?? ''), url };
   } catch (error) {
-    ultimoErrorStripe = `No se pudo llamar a Stripe: ${error instanceof Error ? error.message : String(error)}`;
+
     log('[checkout] no se pudo crear la sesion propia de Stripe:', error);
     return null;
   }
@@ -585,44 +478,14 @@ function resumenEnTexto(datos: {
 }
 
 /**
- * Lineas del pedido en el formato que usa el flujo de n8n para pintar el
- * detalle: el precio como texto con el formato de la carta ("6,50 EUR") y
- * los importes en centimos.
- *
- * Es el mismo formato que ya usa el otro proyecto (el de la app de
- * hamburgueseria), que es el que el flujo de n8n sabe leer.
- */
-function lineasComoTexto(
-  lineas: Array<{ id?: number | string; nombre: string; cantidad: number; precio: number }>,
-): Array<Record<string, unknown>> {
-  return lineas.map((l) => {
-    const precioTexto = l.precio.toFixed(2).replace('.', ',') + ' €';
-    const centimos = Math.round(l.precio * 100);
-    return {
-      id: String(l.id ?? ''),
-      nombre: l.nombre,
-      name: l.nombre,
-      cantidad: l.cantidad,
-      qty: l.cantidad,
-      precio: precioTexto,
-      price: precioTexto,
-      unit_cents: centimos,
-      subtotal_cents: centimos * l.cantidad,
-    };
-  });
-}
-
-/**
  * Crea el pedido en la base de datos.
  *
  * La base de datos de los pedidos es **Neon** (la misma que usa el flujo de
  * n8n y la tablet). El pago requiere que Neon esté disponible.
- *
- * Es el plan B: si el flujo de n8n no responde (caido o en error), la web
- * sigue funcionando creando el pedido y la sesion de pago por su cuenta.
+
  */
 async function crearPedido(datos: {
-  lineas: Array<{ id: number; qty: number; nombre: string; precio: number; premio_ruleta?: boolean }>;
+  lineas: Array<{ id: number; qty: number; nombre: string; precio: number; premio_ruleta?: boolean; opciones?: string[] }>;
   total: number;
   nombre: string;
   telefono: string;
@@ -635,6 +498,7 @@ async function crearPedido(datos: {
     qty: l.qty,
     nombre: l.nombre,
     premio_ruleta: l.premio_ruleta === true,
+    opciones: l.opciones ?? [],
     subtotal: Math.round(l.precio * l.qty * 100) / 100,
     precio_unitario: l.precio,
   }));
@@ -672,33 +536,9 @@ async function crearPedido(datos: {
 //   cliente_telefono (texto), direccion (texto), productos (texto con JSON),
 //   total (numero), tipo_entrega (texto), estado (texto), fecha (fecha)
 
-/** Pool de conexiones a Neon (se crea la primera vez que se usa). */
-let poolNeon: any = null;
-
-/**
- * Devuelve el pool de Neon si hay DATABASE_URL configurada, o null si la web
- * todavia no tiene conexion con Neon (en ese caso se usa Supabase).
- */
-async function poolDeNeon(): Promise<any | null> {
-  const url = String(entorno().DATABASE_URL ?? entorno().NEON_DATABASE_URL ?? '').trim();
-  if (!url) return null;
-  if (poolNeon) return poolNeon;
-  try {
-    const pg: any = await import('pg');
-    const Pool = pg?.default?.Pool ?? pg?.Pool;
-    if (!Pool) return null;
-    poolNeon = new Pool({
-      connectionString: url,
-      max: 2,
-      idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 10000,
-      ssl: url.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false },
-    });
-    return poolNeon;
-  } catch (error) {
-    log('[checkout] no se pudo cargar el cliente de Postgres (pg):', error);
-    return null;
-  }
+async function poolDeNeon() {
+  if (!entorno().DATABASE_URL && !entorno().NEON_DATABASE_URL) return null;
+  return conexion();
 }
 
 /** Ejecuta una consulta en Neon y devuelve las filas. */
@@ -713,19 +553,6 @@ async function consultarNeon(sql: string, valores: unknown[] = []): Promise<any[
     return [];
   }
 }
-
-/** Columnas que se pueden tocar de la tabla `pedidos` de Neon. */
-const COLUMNAS_NEON = [
-  'id_pedido',
-  'cliente_nombre',
-  'cliente_telefono',
-  'direccion',
-  'productos',
-  'total',
-  'tipo_entrega',
-  'estado',
-  'fecha',
-];
 
 /**
  * Inserta el pedido en la tabla `pedidos` de Neon y devuelve su id.
@@ -758,24 +585,6 @@ async function crearPedidoEnNeon(datos: {
   );
   const id = Number(filas?.[0]?.id);
   return Number.isFinite(id) && id > 0 ? id : null;
-}
-
-/**
- * Actualiza el pedido en Neon (por su id numerico).
- */
-async function actualizarPedidoEnNeon(
-  id: number,
-  campos: Record<string, unknown>,
-): Promise<boolean> {
-  const claves = Object.keys(campos).filter((c) => COLUMNAS_NEON.includes(c));
-  if (!claves.length || !Number.isFinite(id)) return false;
-  const sets = claves.map((c, i) => `"${c}" = $${i + 1}`).join(', ');
-  const valores = claves.map((c) => campos[c]);
-  const filas = await consultarNeon(
-    `update public.pedidos set ${sets} where id = $${claves.length + 1} returning id`,
-    [...valores, id],
-  );
-  return filas.length > 0;
 }
 
 /**
@@ -816,77 +625,6 @@ function itemsParaMetadata(
   // Ni una sola linea cabe: se deja vacio, pero el detalle_texto lleva el
   // texto plano (que siempre se puede leer).
   return '[]';
-}
-
-/**
- * Rellena el metadata de la sesion de Stripe con los datos del pedido y
- * corrige las urls de retorno.
- *
- * El flujo de n8n que avisa del pago (trigger de Stripe) lee los datos del
- * evento: si el metadata no los lleva, el mensaje sale con "Cliente",
- * "Sin telefono" y "0 EUR". Se lee primero la sesion para no perder el
- * metadata que puso el flujo de n8n al crearla.
- *
- * Ademas se cambian las urls de exito y de cancelacion: el flujo de n8n deja
- * las de ejemplo (example.com), y el cliente tiene que volver a la web para
- * ver la confirmacion y que se vacie el carrito.
- *
- * OJO: Stripe NO deja cambiar `success_url` ni `cancel_url` una vez creada la
- * sesion (responde "Received unknown parameters"), asi que las urls se le
- * piden al flujo de n8n al crear el pedido.
- */
-async function actualizarMetadataStripe(
-  sessionId: string,
-  campos: Record<string, string>,
-): Promise<boolean> {
-  const secretKey = entorno().STRIPE_SECRET_KEY;
-  if (!secretKey || !sessionId) return false;
-  try {
-    const lectura = await g.fetch(
-      'https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(sessionId),
-      { headers: { Authorization: 'Bearer ' + secretKey } },
-    );
-    let previo: Record<string, string> = {};
-    if (lectura.ok) {
-      const datos: any = await lectura.json();
-      previo = (datos?.metadata ?? {}) as Record<string, string>;
-    }
-
-    const unido: Record<string, string> = { ...previo };
-    for (const [clave, valor] of Object.entries(campos)) {
-      unido[clave] = String(valor ?? '').slice(0, 500);
-    }
-
-    // Stripe espera los parametros en formato formulario: metadata[clave]=valor
-    const cuerpo = Object.keys(unido)
-      .map((clave) => 'metadata[' + clave + ']=' + encodeURIComponent(unido[clave]))
-      .join('&');
-
-    const escritura = await g.fetch(
-      'https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(sessionId),
-      {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + secretKey,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: cuerpo,
-      },
-    );
-    if (!escritura.ok) {
-      const texto = await escritura.text();
-      log(
-        '[checkout] Stripe no acepto el metadata de la sesion:',
-        escritura.status,
-        texto.slice(0, 300),
-      );
-      return false;
-    }
-    return true;
-  } catch (error) {
-    log('[checkout] no se pudo actualizar el metadata de la sesion:', error);
-    return false;
-  }
 }
 
 /**
@@ -943,131 +681,14 @@ function leerCuerpo(req: Req): any {
   return body ?? null;
 }
 
-/**
- * Actualiza el pedido en la tabla `pedidos` de Supabase.
- *
- * El flujo de n8n valida el campo `nombre` del webhook, pero NO lo copia a la
- * columna `cliente_nombre` (queda a null). Como el trigger "Pago completado en
- * Stripe" lee de ahi, el mensaje de Telegram salia sin el nombre del cliente.
- * Con esta actualizacion la fila ya lleva el nombre antes de que el cliente pague.
- */
-/**
- * Devuelve el nombre de la columna que Supabase dice que no existe, o una
- * cadena vacia si el error es otro.
- *
- * PostgRest avisa de dos maneras distintas:
- *   PGRST204 -> "Could not find the 'x' column of 'pedidos' in the schema cache"
- *   42703    -> "column pedidos.x does not exist"
- */
-function columnaInexistente(mensaje: string): string {
-  const texto = String(mensaje ?? '');
-  const pgrst = /Could not find the '([a-zA-Z_][a-zA-Z0-9_]*)' column/i.exec(texto);
-  if (pgrst?.[1]) return pgrst[1];
-  const postgres = /column (?:public\.)?(?:pedidos\.)?([a-zA-Z_][a-zA-Z0-9_]*) does not exist/i.exec(
-    texto,
-  );
-  return postgres?.[1] ?? '';
-}
-
-/**
- * Convierte los campos del pedido al esquema de la tabla `pedidos` de Neon.
- */
-function camposParaNeon(campos: Record<string, unknown>): Record<string, unknown> {
-  const salida: Record<string, unknown> = {};
-  if (campos.cliente_nombre !== undefined) salida.cliente_nombre = campos.cliente_nombre;
-  if (campos.cliente_telefono !== undefined) salida.cliente_telefono = campos.cliente_telefono;
-  if (campos.direccion !== undefined) salida.direccion = campos.direccion;
-  if (campos.total !== undefined) salida.total = campos.total;
-  if (campos.estado !== undefined) salida.estado = campos.estado;
-  if (campos.items !== undefined) salida.productos = JSON.stringify(campos.items);
-  if (campos.tipo !== undefined) salida.tipo_entrega = campos.tipo;
-  if (campos.id_pedido !== undefined) salida.id_pedido = campos.id_pedido;
-  return salida;
-}
-
-/**
- * Actualiza el pedido en Neon y en Supabase.
- *
- * Neon es la base de datos de los pedidos (la que usa el flujo de n8n y la
- * tablet); Supabase se actualiza tambien para no dejar nada a medias.
- */
-async function actualizarPedido(
-  pedidoId: string | number,
-  campos: Record<string, unknown>,
-): Promise<void> {
-  // 1) Neon
-  const idNumero = Number(pedidoId);
-  if (Number.isFinite(idNumero) && idNumero > 0) {
-    const ok = await actualizarPedidoEnNeon(idNumero, camposParaNeon(campos));
-    if (ok) log('[checkout] Pedido actualizado en Neon', { id: idNumero });
-  }
-
-  // Se usa urlSupabase() / claveSupabase() para que funcione aunque las
-  // variables de entorno falten o contengan placeholders.
-  const cfg = configSupabase();
-  if (!cfg || !pedidoId) return;
-
-  // La tabla `pedidos` se creo sin todas las columnas (por ejemplo
-  // `stripe_session_id` o `pagado_at`). Si se manda un campo que no existe,
-  // Supabase rechaza el PATCH entero y el pedido se queda sin actualizar
-  // (por eso el nombre del cliente se quedaba vacio). Aqui se detecta la
-  // columna que falta y se reintenta sin ella.
-  let pendientes: Record<string, unknown> = { ...campos };
-
-  for (let intento = 0; intento < 5; intento += 1) {
-    try {
-      const r = await g.fetch(cfg.url + '/rest/v1/pedidos?id=eq.' + pedidoId, {
-        method: 'PATCH',
-        headers: {
-          apikey: cfg.key,
-          Authorization: 'Bearer ' + cfg.key,
-          'Content-Type': 'application/json',
-          Prefer: 'return=minimal',
-        },
-        body: JSON.stringify(pendientes),
-      });
-
-      if (r.ok) {
-        if (intento > 0) {
-          info('[checkout] Pedido actualizado omittingiendo columnas inexistentes', {
-            pedido_id: pedidoId,
-            descartadas: Object.keys(campos).filter((clave) => !(clave in pendientes)),
-          });
-        }
-        return;
-      }
-
-      const texto = await r.text();
-      const columna = columnaInexistente(texto);
-      if (!columna || !(columna in pendientes)) {
-        log('[checkout] Supabase no acepto la actualizacion:', r.status, texto.slice(0, 300));
-        return;
-      }
-      delete pendientes[columna];
-      log('[checkout] La columna "' + columna + '" no existe en la tabla pedidos: se omite.');
-    } catch (error) {
-      log('[checkout] no se pudo actualizar el pedido:', error);
-      return;
-    }
-  }
-}
-
 export default async function handler(req: Req, res: Res): Promise<void> {
   if (req?.method && req.method !== 'POST') {
     responder(res, { error: 'Método no permitido' }, 405);
     return;
   }
 
-  const env = entorno();
-  // Si la variable no esta puesta o es un placeholder, se usa la de por defecto.
   if(!entornoValido(false) && !entornoValido(true)) {
     responder(res,{error:'Comprueba el entorno de Stripe.'},503);
-    return;
-  }
-  const webhook = urlWebhookN8n(true);
-  if (!webhook) {
-    log('[checkout] N8N_WEBHOOK_URL no esta configurada');
-    responder(res, { error: 'El pago online no está configurado todavía' }, 503);
     return;
   }
 
@@ -1123,9 +744,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       ? Math.round(distanciaKm * PRECIO_POR_KM * 100) / 100
       : 0;
 
-  if (!nombre && tipoEntrega !== 'mesa') {
-    responder(res, { error: 'Falta el nombre del cliente' }, 400);
-    return;
+  if (tipoEntrega !== 'mesa') {
+    if (nombre.length < 2) return responder(res,{error:'Escribe tu nombre con al menos dos caracteres.'},400);
+    const numero = typeof body.telefono === 'string' ? body.telefono.trim() : '';
+    if (!/^\+?[0-9 ()-]+$/.test(numero) || !/^\d{9,15}$/.test(numero.replace(/\D/g,''))) {
+      return responder(res,{error:'El teléfono es obligatorio y debe tener entre 9 y 15 dígitos.'},400);
+    }
   }
   if (!email && tipoEntrega !== 'mesa') {
     responder(res, { error: 'Falta el correo electrónico' }, 400);
@@ -1153,10 +777,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       responder(res, { error: 'Falta la dirección de entrega' }, 400);
       return;
     }
-    if (!telefono) {
-      responder(res, { error: 'Para entrega a domicilio hace falta el teléfono' }, 400);
-      return;
-    }
+
   }
 
   // Horario del local (mismo que valida el flujo de n8n).
@@ -1171,7 +792,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
   // El id de cada articulo es el de la tabla `productos` de Supabase.
   // n8n los usa para recalcular los precios.
-  const crudos = (body.items ?? []).filter((item) => item && Number(item.quantity) > 0);
+  const crudos = (body.items ?? []).filter((item) => item && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0);
   if (crudos.length !== (body.items ?? []).length) {
     responder(res, { error: 'La cantidad de un artículo no es válida.' }, 400);
     return;
@@ -1192,7 +813,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     responder(res, { error: 'El carrito tiene artículos no válidos' }, 400);
     return;
   }
-
+  const cantidades = new Map<number,number>();
+  for (const item of items) {
+    const cantidad=(cantidades.get(item.id) ?? 0)+item.qty;
+    if (!Number.isInteger(item.qty) || cantidad>50) return responder(res,{error:'Cantidad inválida. Máximo 50 por producto.'},400);
+    cantidades.set(item.id,cantidad);
+  }
   // Opciones y grupos reales (Neon). Tabla product_options (options es reservada).
   // Se cargan ANTES de validar para que estén disponibles en el bloque de abajo.
   const opcionesPorId = new Map<number, { id: number; groupId: number; name: string; extraPrice: number; available: boolean }>();
@@ -1324,10 +950,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     hashesTokensPremio.push(hashTokenPremio);
   }
 
-  // Producto agotado: el flujo de n8n tambien lo rechaza.
+  // Solo se cobran productos cuyo precio ha sido comprobado en el catálogo.
   for (const item of items) {
     const producto = catalogo.get(item.id);
-    if (producto && !producto.disponible) {
+    if (!producto) return responder(res,{error:'Actualiza la carta para comprobar el precio del producto.'},409);
+    if (!producto.disponible) {
       responder(
         res,
         { error: `El producto ${producto.nombre || item.id} no está disponible.` },
@@ -1337,13 +964,6 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     }
   }
 
-  // Precio que declara el navegador: solo se usa si el producto no esta en
-  // el catalogo (si esta, manda el precio de la base de datos).
-  const precioDeclarado = new Map<string, number>();
-  for (const item of body.items ?? []) {
-    precioDeclarado.set(String(item.id ?? ''), aCentavos(item.price ?? '') / 100);
-  }
-
   // Lineas del pedido. Se mandan con TODOS los nombres que usa el flujo:
   //  - `id` y `qty`      -> los necesita el flujo para crear el pedido.
   //  - `nombre`, `cantidad` y `precio` -> los necesita el flujo para pintar el
@@ -1351,7 +971,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const lineas = items.map((item, indice) => {
     const regalo = body.items?.[indice]?.isPrize === true;
     const producto = catalogo.get(item.id);
-    const precio = producto?.precio ?? precioDeclarado.get(String(item.id)) ?? 0;
+    const precio = producto!.precio;
     const nombreProducto = producto?.nombre ?? '';
     const precioRedondeado = Math.round(precio * 100) / 100;
 
@@ -1408,11 +1028,6 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     };
   });
 
-  // Las mismas lineas en el formato que pinta el flujo de n8n (precio como
-  // texto "6,50 EUR" y centimos).
-  const lineasTexto = lineasComoTexto(lineas);
-
-  // Total con los precios de la carta (es el que cobra n8n).
   const subtotalEuros =
     Math.round(lineas.reduce((suma, l) => suma + l.subtotal, 0) * 100) / 100;
   // Recargo del 25% sobre productos, solo a domicilio. Lo fija el servidor.
@@ -1421,7 +1036,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const totalEuros = Math.round((subtotalEuros + recargoEuros + costoEnvio) * 100) / 100;
   const totalCentimos = Math.round(totalEuros * 100);
   const esDomicilio = tipoEntrega === 'domicilio';
-  if (esDomicilio && (body.total === undefined || aCentavos(body.total) !== totalCentimos)) {
+  if (body.total === undefined || aCentavos(body.total) !== totalCentimos) {
     responder(res, { error: 'El importe ha cambiado. Actualiza el carrito y revisa el total antes de pagar.' }, 409);
     return;
   }
@@ -1444,10 +1059,6 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     total: totalEuros,
   });
 
-  // Urls de retorno: el flujo de n8n deja las suyas (example.com) y el
-  // cliente tiene que volver a la web para ver la confirmacion y que se
-  // vacie el carrito. Stripe no deja cambiarlas despues, asi que se le piden
-  // aqui al crear la sesion.
   const base = urlBaseDeLaPeticion(req);
   const urlExito =
     base +
@@ -1456,181 +1067,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     '&session_id={CHECKOUT_SESSION_ID}';
   const urlCancelacion = base + '/?pedido=cancelado&mesa=' + encodeURIComponent(mesa);
 
-  const payload = {
-    // ── Formato plano que lee el flujo de n8n ──
-    order_code: codigoPedido,
-    cliente_nombre: nombre,
-    direccion: direccionFinal,
-    telefono: telefonoFinal,
-    total: totalEuros,
-    subtotal: subtotalEuros.toFixed(2),
-    recargo: recargoEuros.toFixed(2),
-    distancia_km: distanciaKm.toFixed(1),
-    costo_envio: costoEnvio.toFixed(2),
-    items: lineas,
-
-    // ── Nombres que usa el flujo para crear el pedido ──
-    nombre,
-    cliente_telefono: telefonoFinal,
-    cliente_direccion: direccionFinal,
-
-    // ── Nombres del contrato anterior (para que no cambien los nodos) ──
-    evento: 'pedido.creado',
-    idPedido: '',
-    idPago: '',
-    fecha: new Date().toISOString(),
-    modoPrueba: entornoValido(false),
-    correo: email,
-    tipoEntrega: tipoEntrega,
-    recogida: tipoEntrega !== 'domicilio',
-    domicilio: tipoEntrega === 'domicilio',
-    modoRecogida: mesa ? 'mesa' : 'recogida',
-    articulos: lineasTexto,
-    detalle: lineasTexto,
-    numArticulos: String(lineas.length),
-    detalle_texto: textoDetalle,
-    resumen: textoResumen,
-    total_texto: totalEuros.toFixed(2),
-    total_euros: totalEuros.toFixed(2),
-    origen: 'las-mesas-web',
-    impuestos: 0,
-    metodoPago: 'card',
-    urlOrigen: String(body.urlOrigen ?? ''),
-    restaurante: 'Las Mesas · Café & Bar',
-    telefonoRestaurante: '+34 928 896 097',
-    whatsappRestaurante: '346010000000',
-
-    // ── Campos extra por si el flujo los utilice ──
-    codigo: codigoPedido,
-    codigo_pedido: codigoPedido,
-    email,
-    cliente_email: email,
-    success_url: urlExito,
-    cancel_url: urlCancelacion,
-    url_exito: urlExito,
-    url_cancelacion: urlCancelacion,
-    tipo: mesa ? 'mesa' : esDomicilio ? 'domicilio' : 'recogida',
-    modo_entrega: tipoEntrega,
-    mesa: mesa || null,
-    mesa_id: mesa ? Number(mesa) : null,
-    modo_recogida: mesa ? 'mesa' : 'recogida',
-    total_cents: Math.round(totalEuros * 100),
-    total_centimos: Math.round(totalEuros * 100),
-    moneda: 'eur',
-  };
-
-  info('[checkout] DATOS RECIBIDOS', {
-    items: body.items,
-    cliente: { nombre, email, telefono },
-    tipoEntrega,
-    direccion,
-    mesa,
-  });
-
-  info('[checkout] Enviando pedido a n8n', {
-    webhook,
-    items: items.length,
-    totalDeclarado,
-  });
-
   try {
-    // Timeout de 8 s: si n8n cuelga, seguimos con el plan B y creamos la
-    // sesion de Stripe aqui, para que el cliente nunca se quede esperando.
-    const controlador = new AbortController();
-    const temporizador = setTimeout(() => controlador.abort(), 8000);
-    let respuesta: any = null;
-    let texto = '';
-    let datos: any = null;
-    let falloN8n = hashesTokensPremio.length ? 'Pedido con premio: se crea directamente para respetar el precio gratuito.' : '';
-    try {
-      if (!hashesTokensPremio.length) {
-      respuesta = await g.fetch(limpiarUrl(webhook), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controlador.signal,
-      });
-      texto = await respuesta.text();
-      try {
-        datos = texto ? JSON.parse(texto) : null;
-      } catch {
-        datos = null;
-      }
-      }
-    } catch (error) {
-      // n8n caido, colgado o timeout: lo tratamos como fallo y usamos el plan B.
-      falloN8n = error instanceof Error ? error.message : String(error);
-      log('[checkout] n8n no respondio a tiempo, usando plan B', falloN8n);
-    } finally {
-      clearTimeout(temporizador);
-    }
-
-    // Si el flujo de n8n falla (caido, en error, o sin sesion), la web sigue
-    // funcionando: se crea el pedido aqui y se genera la sesion de Stripe con
-    // el metadata completo (que es lo que lee el flujo de confirmacion de
-    // pago de n8n).
-    let pedidoId = '';
-    let urlN8n = '';
-    let totalN8n = totalEuros;
-
-    if (falloN8n || !respuesta?.ok || !datos?.ok) {
-      const mensaje =
-        datos?.error ||
-        datos?.motivo ||
-        datos?.message ||
-        falloN8n ||
-        `El servidor de pedidos respondió con el código ${respuesta?.status}.`;
-      log('[checkout] N8N NO PUDO CREAR EL PEDIDO (plan B: lo creamos aqui)', {
-        estado: respuesta?.status,
-        cuerpo: texto,
-        datos,
-      });
-
-      const nuevo = await crearPedido({
-        lineas,
-        total: totalEuros,
-        nombre,
-        telefono: telefonoFinal,
-        direccion: direccionFinal,
-        tipo: mesa ? 'mesa' : esDomicilio ? 'domicilio' : 'recogida',
-        codigo: codigoPedido,
-      });
-      if (!nuevo) {
-        responder(res, { error: mensaje }, 502);
-        return;
-      }
-      pedidoId = String(nuevo.id);
-      log('[checkout] Pedido creado por la web (plan B)', {
-        pedido_id: pedidoId,
-        base: nuevo.base,
-      });
-    } else {
-      info('[checkout] RESPUESTA DE N8N', {
-        ok: datos?.ok,
-        pedido_id: datos?.pedido_id,
-        total: datos?.total,
-        total_cents: datos?.total_cents,
-        checkout_url: datos?.checkout_url,
-      });
-      pedidoId = String(datos.pedido_id ?? '');
-      urlN8n = datos.checkout_url ?? datos.url ?? '';
-      totalN8n = Number(datos.total ?? totalEuros);
-    }
-
-    // El pedido en formato plano. Viaja en el metadata de la sesion de Stripe
-    // (lo lee el trigger "Pago completado en Stripe" de n8n) y tambien se
-    // manda al flujo de n8n con el webhook de creacion.
-    //
-    // OJO: en el metadata TODOS los valores son texto (Stripe no admite otros
-    // tipos) y las lineas van con el precio como texto ("6,50 EUR"), que es
-    // el formato que el flujo de n8n ya conoce.
-    const textoDetalle = detalleEnTexto(lineas);
-    const textoResumen = resumenEnTexto({
-      nombre,
-      telefono: telefonoFinal,
-      direccion: direccionFinal,
-      total: totalEuros,
+    const nuevo = await crearPedido({
+      lineas, total: totalEuros, nombre, telefono: telefonoFinal,
+      direccion: direccionFinal, tipo: tipoEntrega, codigo: codigoPedido,
     });
+    if (!nuevo) return responder(res,{error:'No se pudo guardar el pedido.'},503);
+    const pedidoId=String(nuevo.id);
     const metadataPlanaBruto: Record<string, string> = {
       // ── Formato plano ──
       order_code: codigoPedido,
@@ -1658,7 +1101,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       tipo: mesa ? 'mesa' : esDomicilio ? 'domicilio' : 'recogida',
       tipoEntrega: tipoEntrega,
       tipo_entrega: String(tipoEntrega ?? ''),
-      modoRecogida: mesa ? 'mesa' : 'recogida',
+      modoRecogida: tipoEntrega,
       modo_entrega: tipoEntrega,
       recogida: String(tipoEntrega !== 'domicilio'),
       domicilio: String(tipoEntrega === 'domicilio'),
@@ -1687,101 +1130,26 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       metadataPlana[clave] = valorMetadata(valor);
     }
 
-    // Sesion propia de Stripe con las urls de retorno correctas (el flujo de
-    // n8n deja las suyas fijas en example.com). Para domicilio se exige
-    // verificar el importe de la sesión propia antes de mostrar su URL.
-    const cuadra = Math.abs(totalN8n - totalEuros) < 0.01 || !urlN8n;
-    let urlSesion = esDomicilio ? '' : urlN8n;
-    let sessionId = idSesionDeUrl(urlN8n);
-    let metadataActualizada = false;
-    let sesionPropia = false;
-
-    if (esDomicilio || cuadra) {
-      const propia = await crearSesionStripePropia(
-        lineas,
-        metadataPlana,
-        urlExito,
-        urlCancelacion,
-        [
-          ...(costoEnvio > 0 ? [{ nombre: 'Gastos de envío', importe: costoEnvio }] : []),
-          ...(recargoEuros > 0 ? [{ nombre: 'Recargo por servicio a domicilio (25%)', importe: recargoEuros }] : []),
-        ],
-        totalCentimos,
-      );
-      if (propia) {
-        urlSesion = propia.url;
-        sessionId = propia.id;
-        metadataActualizada = true;
-        sesionPropia = true;
-      }
-    } else {
-      log('[checkout] El total de n8n no cuadra con el de la carta', {
-        total_n8n: totalN8n,
-        total_carta: totalEuros,
-      });
-    }
-
-    if (!urlSesion) {
-      // Se devuelve el motivo real (el error de Stripe y el de n8n) para que
-      // se pueda diagnosticar desde el navegador.
-      responder(
-        res,
-        {
-          error: 'No se pudo crear la sesión de pago',
-          detalle: ultimoErrorStripe || 'El flujo de n8n tampoco devolvió una url de pago.',
-          stripe: ultimoErrorStripe,
-          n8n: urlN8n ? 'n8n sí devolvió una url' : 'n8n no devolvió ninguna url',
-          pedido_id: pedidoId,
-        },
-        502,
-      );
-      return;
-    }
-
-    // Rellenar los datos del pedido: el flujo de n8n no copia el nombre a la
-    // columna cliente_nombre. Ademas se guarda el payment_intent de la sesion
-    // para que el trigger "Pago completado en Stripe" de n8n localice el
-    // pedido por ese campo.
-    const paymentIntent = await obtenerPaymentIntent(sessionId);
-
-    // Si se usa la sesion de n8n, su metadata se actualiza con los datos
-    // planos: si no los lleva, el mensaje sale con "Cliente", "Sin telefono"
-    // y "0 EUR" y el detalle va en blanco.
-    if (!sesionPropia) {
-      metadataActualizada = await actualizarMetadataStripe(sessionId, metadataPlana);
-    }
-
-    await actualizarPedido(pedidoId, {
-      cliente_nombre: nombre,
-      cliente_telefono: telefonoFinal,
-      // El codigo del pedido (PED-XXXX) en Neon, para poder correlacionar el
-      // pedido con el mensaje de Telegram y con la tablet.
-      id_pedido: codigoPedido,
-      // OJO: en esta base de datos la columna se llama payment_intent.
-      payment_intent: paymentIntent || null,
-      // El id de la sesion de Stripe: es lo que permite al trigger "Pago
-      // completado en Stripe" de n8n localizar el pedido en la tabla.
-      stripe_session_id: sessionId || null,
-    });
-    info('[checkout] Pedido enlazado con Stripe', {
-      pedido_id: pedidoId,
-      session_id: sessionId,
-      payment_intent: paymentIntent,
-      metadata_actualizada: metadataActualizada,
-      sesion_propia: sesionPropia,
-    });
-
-    info('[checkout] Pedido creado', {
-      pedido_id: pedidoId,
-      total_cents: Math.round(totalEuros * 100),
-    });
-
+    const propia = await crearSesionStripePropia(
+      lineas,
+      metadataPlana,
+      urlExito,
+      urlCancelacion,
+      [
+        ...(costoEnvio > 0 ? [{ nombre: 'Gastos de envío', importe: costoEnvio }] : []),
+        ...(recargoEuros > 0 ? [{ nombre: 'Recargo por servicio a domicilio (25%)', importe: recargoEuros }] : []),
+      ],
+      totalCentimos,
+    );
+    if (!propia) return responder(res,{error:'No se pudo iniciar el pago en Stripe.'},502);
+    const urlSesion = propia.url;
     const session_id=await vincular(urlSesion,pedidoId,totalCentimos);
+    info('[checkout] Pedido vinculado en Neon', {pedido_id:pedidoId,total_centimos:totalCentimos,tipoEntrega});
     responder(res, {
       session_id,
       url: urlSesion,
       pedido_id: pedidoId,
-      // El total siempre es el de la carta (el mismo que calcula n8n).
+
       total: totalEuros.toFixed(2),
       totalCentimos: Math.round(totalEuros * 100),
       articulos: (body.items ?? []).map((i) => ({
@@ -1791,9 +1159,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         price: i.price ?? '',
       })),
     });
-  } catch (error) {
-    const mensaje = error instanceof Error ? error.message : String(error);
-    log('[checkout] No se pudo contactar con n8n:', mensaje, error);
+  } catch {
+    log('[checkout] No se pudo guardar o vincular el pedido');
     responder(
       res,
       {

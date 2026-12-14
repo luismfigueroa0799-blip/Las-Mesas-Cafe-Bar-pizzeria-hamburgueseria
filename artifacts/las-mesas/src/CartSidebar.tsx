@@ -86,13 +86,10 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
   const errores = useMemo(() => {
     const lista: string[] = [];
-    if (!datos.nombre.trim() && tipoEntregaActiva !== 'mesa') lista.push('El nombre es obligatorio.');
-    // El telefono es opcional, salvo para entrega a domicilio, donde el
-    // servidor de pedidos lo necesita para preparar el reparto.
-    if (datos.telefono.trim() && !telefonoValido(datos.telefono.trim())) {
-      lista.push('Revisa el teléfono: debe tener entre 9 y 20 dígitos.');
-    } else if (!datos.telefono.trim() && tipoEntregaActiva === 'domicilio') {
-      lista.push('Para entrega a domicilio hace falta el teléfono.');
+    if (tipoEntregaActiva !== 'mesa') {
+      if (datos.nombre.trim().length < 2) lista.push('Escribe tu nombre con al menos dos caracteres.');
+      if (!datos.telefono.trim()) lista.push('El teléfono es obligatorio.');
+      else if (!telefonoValido(datos.telefono)) lista.push('Introduce un teléfono de 9 a 15 dígitos.');
     }
     // El correo es obligatorio y tiene que incluir el dominio.
     if (!datos.email.trim() && tipoEntregaActiva !== 'mesa') {
@@ -106,7 +103,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
       if (!datos.codigoPostal.trim()) lista.push('El código postal es obligatorio.');
     }
     return lista;
-  }, [datos]);
+  }, [datos, tipoEntregaActiva]);
 
   // Autocompletado de calles: buscar en Nominatim al escribir en el campo Calle.
   useEffect(() => {
@@ -488,19 +485,20 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
                     placeholder={t('carrito.nombre.ph')}
                     autoComplete="name"
                     required
-                    aria-invalid={!datos.nombre.trim()}
+                    minLength={2} aria-invalid={datos.nombre.trim().length < 2}
                   />
                 </label>
 
                 <label className="cart-field">
-                  <span>{t('carrito.telefono')} <em>(opcional)</em></span>
+                  <span>{t('carrito.telefono')} *</span>
                   <input
                     type="tel"
                     value={datos.telefono}
                     onChange={(e) => actualizar('telefono', e.target.value)}
                     placeholder={t('carrito.tel.ph')}
                     autoComplete="tel"
-                    aria-invalid={Boolean(datos.telefono.trim()) && !telefonoValido(datos.telefono.trim())}
+                    required
+                    aria-invalid={!telefonoValido(datos.telefono)}
                   />
                 </label>
 
