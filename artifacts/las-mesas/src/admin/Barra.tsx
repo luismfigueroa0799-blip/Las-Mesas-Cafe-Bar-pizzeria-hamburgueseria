@@ -1,3 +1,4 @@
+import {CobrosMesa, PagoMesa} from './CobrosMesa';
 import { diaOperativo } from './dia-operativo';
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
 import { accionBarra, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
@@ -25,6 +26,7 @@ interface PedidoBarra {
   requiereBarra:boolean;
   barraLista:boolean;
   estadoPago: string;
+  vencido?:boolean;
   estadoCocina: string;
   fecha: string | null;
 }
@@ -317,13 +319,13 @@ const Barra: React.FC = () => {
           <button type="button" className="cm-primary" onClick={() => void navigator.clipboard.writeText(enlaceReparto).catch(() => undefined)}>Copiar enlace</button>
         </div>}
         <div className="barra-heading">
-          <div><span className="barra-eyebrow"><FileText size={15} /> Control de pedidos pagados</span><h1>Comandas de barra</h1><p>Se muestran cuando Stripe confirma el pago.</p></div>
+          <div><span className="barra-eyebrow"><FileText size={15} /> Control de pedidos</span><h1>Comandas de barra</h1><p>Revisa los cobros pendientes antes de cerrar la mesa.</p></div>
           <div className={`barra-live ${error ? 'sin-conexion' : actualizada ? 'conectado' : 'conectando'}`} role="status" aria-live="polite"><span />{error ? 'Sin conexión con los pedidos' : actualizada ? 'Conectado · sincronizado cada 3 segundos' : 'Conectando con los pedidos…'}{actualizada && <small>Actualizada {new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(actualizada)}</small>}</div>
         </div>
 
         {pushMensaje && <div className={`barra-push-mensaje ${pushActivo ? 'activo' : ''}`} role="status">{pushMensaje}</div>}
         <div className="barra-resumen">
-          <div><span>Pedidos pagados</span><strong>{pedidosDia.length}</strong></div>
+          <div><span>Pedidos pagados</span><strong>{pedidosDia.filter(p=>p.estadoPago!=='efectivo_pendiente').length}</strong></div>
           <div><span>Mesas</span><strong>{pedidosDia.filter(p=>tipoPedido(p)==='mesa').length}</strong></div>
           <div><span>Recogida en local</span><strong>{pedidosDia.filter(p=>tipoPedido(p)==='recogida').length}</strong></div>
           <div><span>A domicilio</span><strong>{pedidosDia.filter(p=>tipoPedido(p)==='domicilio').length}</strong></div>
@@ -336,6 +338,7 @@ const Barra: React.FC = () => {
           </select>
         </div>
 
+        <CobrosMesa pedidos={pedidos} panel="barra" token={token} refrescar={()=>void cargarPedidos(true)} />
         <ComandasPanel panel="barra" oculto={!muestraComandasDeMesa(filtroTipo)} vistaDia={vistaDia} />
 
         <div className="barra-estado-filtros" role="group" aria-label="Jornada">
@@ -350,7 +353,7 @@ const Barra: React.FC = () => {
 
         {error && <div className="barra-error" role="alert">{error}</div>}
         {cargando && pedidos.length === 0 && <div className="barra-vacio"><RefreshCw className="barra-spin" /> Cargando comandas…</div>}
-        {!cargando && !error && filtrados.length === 0 && <div className="barra-vacio"><FileText size={30} /><strong>No hay pedidos pagados en esta vista</strong><span>Los pedidos aparecerán aquí automáticamente.</span></div>}
+        {!cargando && !error && filtrados.length === 0 && <div className="barra-vacio"><FileText size={30} /><strong>No hay pedidos en esta vista</strong><span>Los pedidos aparecerán aquí automáticamente.</span></div>}
 
         <div className="barra-lista">
           {filtrados.map((pedido) => {
@@ -371,7 +374,7 @@ const Barra: React.FC = () => {
               <article className="barra-pedido" key={pedido.id}>
                 <div className="barra-pedido-cabeza">
                   <div className="barra-codigo-wrap"><span className="barra-codigo">{pedido.codigo || `#${pedido.id}`}</span><span className={`barra-origen ${mesa ? 'mesa' : 'domicilio'}`}>{mesa?<UtensilsCrossed size={13}/>:tipo==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}</span></div>
-                  <span className={`barra-estado ${String(pedido.estadoPago || 'pendiente').toLowerCase().replaceAll('_', '-')}`}>Pago: {nombreEstado(pedido.estadoPago || 'pendiente')}</span>
+                  <PagoMesa estado={pedido.estadoPago} />
                 </div>
                 <div className="barra-metadata"><span><CalendarClock size={14} /> {fechaPedido(pedido.fecha)}</span>{pedido.cliente && <strong>{pedido.cliente}</strong>}{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}{tipo==='domicilio' && pedido.direccion && <span>{pedido.direccion}</span>}</div>
                 <div className="barra-progreso" aria-label={`Estado de cocina: ${nombreEstado(estadoCocina)}`}>
@@ -391,7 +394,7 @@ const Barra: React.FC = () => {
                   {lineas.map((linea) => <div className="barra-linea" key={linea.key}><span>{linea.cantidad}×</span><div><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</div><b>{euros(linea.subtotal)}</b></div>)}
                 </div>
                 {entrega && <button type="button" className="barra-accion-pedido" disabled={guardandoBarra !== null} onClick={() => void actualizarEntrega(pedido.id, entrega.estado)}>{guardandoBarra === pedido.id ? 'Guardando…' : entrega.texto}</button>}
-                <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div><div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver factura</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir factura</button></div></div>
+                <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div>{pedido.estadoPago!=='efectivo_pendiente' && <div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver factura</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir factura</button></div>}</div>
               </article>
             );
           })}

@@ -1,3 +1,4 @@
+import {tablaCaja} from './_efectivo.js';
 import { SQL_JORNADA } from './_jornada-migracion.js';
 type DB = {query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
 type Pool = DB & {connect:()=>Promise<DB & {release:()=>void}>};
@@ -118,6 +119,8 @@ export async function modificarJornada(pool:Pool,fecha:string,b:any,actor:string
         await ins(fecha);
         await cx.query(`insert into public.jornada_cancelaciones(origen,referencia,fecha,motivo,registrada_por)
           values($1,$2,$3,$4,$5)`,[origen,id,fecha,motivo,actor]);
+        if(origen==='pedido' && (await cx.query('select to_regclass($1) as tabla',[tablaCaja])).rows[0]?.tabla)
+          await cx.query(`update ${tablaCaja} set anulado=true where pedido=$1 and cobrado is null`,[id]);
         if(origen==='camarero')await cx.query('update public.camarero_comandas set cancelada_en=now() where id=$1',[id]);
       }
     }else if(accion==='factura'){

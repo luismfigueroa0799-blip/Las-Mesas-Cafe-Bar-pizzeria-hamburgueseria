@@ -1,3 +1,4 @@
+import {registrarEfectivo,avisosEfectivo} from './_efectivo.js';
 import { vincular, entornoValido, conexion } from './_pagos.js';
 import { rechazo } from './_servicios.js';
 // La web crea el pedido en Neon y una sesión Stripe. n8n recibe los datos al confirmar el pago.
@@ -687,12 +688,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
 
-  if(!entornoValido(false) && !entornoValido(true)) {
-    responder(res,{error:'Comprueba el entorno de Stripe.'},503);
-    return;
-  }
 
   const body = leerCuerpo(req) as {
+    metodoPago?:string; solicitud?:string;
     items?: ItemCarrito[];
     customerEmail?: string;
     customerName?: string;
@@ -715,6 +713,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
 
+  const efectivo=body.metodoPago==='efectivo';
+  if(efectivo && (body.tipoEntrega!=='mesa'||!/^[1-9]$/.test(String(body.mesa))||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.solicitud||''))){
+    return responder(res,{error:'El efectivo solo se admite desde una mesa.'},400);
+  }
+  if(!efectivo && !entornoValido(false) && !entornoValido(true))return responder(res,{error:'Comprueba el entorno de Stripe.'},503);
   const nombre = String(body.customerName ?? '').trim();
   const telefono = normalizarTelefono(String(body.telefono ?? '').trim());
   const email = String(body.customerEmail ?? '').trim();
@@ -1043,6 +1046,17 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   if (premios.length && !lineas.some((linea) => !linea.premio_ruleta && linea.subtotal > 0)) {
     responder(res, { error: 'Añade al carrito al menos un producto de pago para usar el premio.' }, 400);
     return;
+  }
+  if(efectivo){
+    if(!Number.isSafeInteger(totalCentimos)||totalCentimos<=0)return responder(res,{error:'Importe incorrecto.'},400);
+    try {
+      const db=conexion();
+      const p=await registrarEfectivo(db,{mesa:Number(mesa),clave:body.solicitud!,centimos:totalCentimos,
+        codigo:'MES-'+mesa+'-'+generarCodigoPedido(),premios:hashesTokensPremio,
+        productos:lineas.map(l=>({...l,nota:notaCliente}))});
+      if(p.nuevo)await avisosEfectivo(db,Number(p.id),Number(mesa)).catch(()=>console.warn('Pedido guardado sin aviso',p.id));
+      return responder(res,{ok:true,efectivo:true,codigo:p.codigo,total:totalEuros});
+    } catch {return responder(res,{error:'No se pudo confirmar la comanda. Consulta con barra antes de repetir.'},503);}
   }
   const codigoPedido = generarCodigoPedido();
   const direccionFinal = direccionCompleta || 'Recogida en el local';

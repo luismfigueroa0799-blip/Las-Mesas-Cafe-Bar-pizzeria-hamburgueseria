@@ -72,6 +72,8 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
   const { cart, removeFromCart, clearCart, total } = useCart();
   const { t } = useI18n();
   const [datos, setDatos] = useState<DatosCliente>(vacio);
+  const envio=useRef(false);
+  const [recibo,setRecibo]=useState('');
   const [estado, setEstado] = useState('');
   const [cargando, setCargando] = useState(false);
   const [sugerencias, setSugerencias] = useState<SugerenciaDireccion[]>([]);
@@ -223,6 +225,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     !pidiendoUbicacion &&
     !totalPendiente;
 
+  useEffect(()=>{if(cart.length)setRecibo('');},[cart.length]);
   if (!open) return null;
 
   function actualizar(campo: keyof DatosCliente, valor: string) {
@@ -236,7 +239,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     // a nuestra API, que tiene la STRIPE_SECRET_KEY y devuelve la url
     // de la sesion de pago de Stripe.
     // Esta web es autonoma: no comparte backend con la app de hamburgueseria.
-  async function irAlPago() {
+  async function irAlPago(efectivo=false) {
     if (!cart.length) return;
     if (!listo) {
       // Se listan los campos concretos que faltan para que se sepa qué corregir.
@@ -247,8 +250,21 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
       );
       return;
     }
+    if(envio.current)return;
+    const llave='lm-caja-'+mesaUrl;
+    let solicitud='';
+    if(efectivo){
+      if(!mesaUrl || !window.confirm('Mesa '+mesaUrl+' · '+totalVisible+'\n¿Enviar la comanda y pagar en efectivo al personal?'))return;
+      try {
+        const firma=JSON.stringify([cart,totalPedido]);
+        const anterior=JSON.parse(sessionStorage.getItem(llave)||'null');
+        solicitud=anterior?.firma===firma?anterior.id:crypto.randomUUID();
+        sessionStorage.setItem(llave,JSON.stringify({firma,id:solicitud}));
+      } catch {setEstado('Activa el almacenamiento del navegador para enviar la comanda.');return;}
+    }
+    envio.current=true;
     setCargando(true);
-    setEstado('Redirigiendo al pago seguro…');
+    setEstado(efectivo?'Enviando comanda…':'Redirigiendo al pago seguro…');
 
     const controlador = new AbortController();
     const temporizador = window.setTimeout(() => controlador.abort(), 20000);
@@ -299,6 +315,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
       etiqueta: esMesaPorQR ? '/api/checkout-mesa' : '/api/checkout',
       url: esMesaPorQR ? '/api/checkout-mesa' : '/api/checkout',
       body: {
+        ...(efectivo?{metodoPago:'efectivo',solicitud}:{}),
         items: articulos,
         optionIds,
         nota: notaCocina,
@@ -358,6 +375,14 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
             continue;
           }
 
+          if(efectivo){
+            if(!datosRespuesta?.efectivo||!datosRespuesta?.codigo)throw Error('Consulta con barra antes de repetir.');
+            setRecibo('Mesa '+mesaUrl+' · Pedido '+datosRespuesta.codigo+' enviado. Quedan '+totalVisible+' por pagar en efectivo al personal.');
+            setEstado('');
+            clearCart();
+            try{sessionStorage.removeItem(llave);}catch{}
+            return;
+          }
           const urlSesion = extraerUrlStripe(datosRespuesta);
           if (!urlSesion) {
             fallos.push(
@@ -396,6 +421,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
         );
       }
     } finally {
+      envio.current=false;
       setCargando(false);
       window.clearTimeout(temporizador);
     }
@@ -414,7 +440,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
         {cart.length === 0 ? (
           <div className="cart-drawer-body">
-            <p className="cart-empty">{t('carrito.vacio2')}</p>
+            <p className="cart-empty" role="status">{recibo || t('carrito.vacio2')}</p>
           </div>
         ) : (
           <>
@@ -648,10 +674,11 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
             {/* ---- Pie fijo: el total y el pago siempre a mano ---- */}
             <div className="cart-drawer-foot">
-              <button type="button" className="cart-checkout w-full" onClick={irAlPago} disabled={cargando || !listo}>
-                {cargando ? 'Procesando…' : t('carrito.pagar')}
+              <button type="button" className="cart-checkout w-full" onClick={()=>void irAlPago()} disabled={cargando || !listo}>
+                {cargando ? 'Procesando…' : mesaUrl ? 'Terminar de pagar' : t('carrito.pagar')}
                 {listo && !cargando && <> · {totalVisible}</>}
               </button>
+              {mesaUrl && <button type="button" className="cart-checkout w-full" style={{background:'#fff5da',color:'#542c09',border:'2px solid #aa731c',marginTop:8}} disabled={!listo||cargando} onClick={()=>void irAlPago(true)}>Pagar en efectivo · {totalVisible}</button>}
               <button type="button" className="cart-clear w-full" onClick={clearCart}>{t('carrito.vaciar')}</button>
             </div>
           </>

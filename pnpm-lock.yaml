@@ -227,6 +227,9 @@ importers:
 
   artifacts/las-mesas:
     dependencies:
+      '@vercel/queue':
+        specifier: 0.12.0
+        version: 0.12.0
       '@supabase/supabase-js':
         specifier: ^2.119.0
         version: 2.119.0
@@ -669,6 +672,25 @@ importers:
         version: 4.23.15
 
 packages:
+
+  '@vercel/queue@0.12.0':
+    resolution: {integrity: sha512-zpQuXi0n7QuUj+6ZRSmHd9vEpJx+ZD5OQWnSKndVEFiylkvkags48xkI3WcvO4aTUEqYbZ7N6LzbKuD4jdeLGw==}
+
+  'balanced-match@4.0.4':
+    resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
+
+  'brace-expansion@5.1.4':
+    resolution: {integrity: sha512-67xbBmHsLUybwUsV3GakzDq/IcaE7bdwqj3BVasf47RkxthHS8jWUTDVydoODGiIUJbsgqDlII9SAIA83YlfHQ==}
+
+  'cross-spawn@7.1.2':
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
+
+  'minimatch@10.2.6':
+    resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
+
+  'mixpart@0.0.6':
+    resolution: {integrity: sha512-CRdXtgfQH2jARmtNmPR0Q7jL20fiESbaYk1b0KvLD0jCdUuemepREtsbd8nbiY6BHV9OGGddAZITNXklupUPUQ==}
+
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -3277,6 +3299,34 @@ packages:
     resolution: {integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==}
 
 snapshots:
+
+  '@vercel/queue@0.12.0':
+    dependencies:
+      '@vercel/oidc': '3.8.10'
+      'minimatch': '10.2.6'
+      'mixpart': '0.0.6'
+      'picocolors': '1.1.1'
+
+  'balanced-match@4.0.4':
+    {}
+
+  'brace-expansion@5.1.4':
+    dependencies:
+      'balanced-match': '4.0.4'
+
+  'cross-spawn@7.1.2':
+    dependencies:
+      'path-key': '3.1.1'
+      'shebang-command': '2.0.0'
+      'which': '2.0.2'
+
+  'minimatch@10.2.6':
+    dependencies:
+      'brace-expansion': '5.1.4'
+
+  'mixpart@0.0.6':
+    {}
+
 
   '@babel/code-frame@7.29.7':
     dependencies:

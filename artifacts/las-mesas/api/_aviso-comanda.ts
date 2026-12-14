@@ -1,9 +1,14 @@
 import { createRequire } from 'node:module';
 const cargar = createRequire(import.meta.url);
 export type EstacionComanda = 'cocina' | 'barra';
-type Aviso = { id: string; mesa: number; destinos: EstacionComanda[] };
-export function payloadComanda({id,mesa}: Aviso, panel: EstacionComanda) {
+type Aviso = { id: string; mesa: number; destinos: EstacionComanda[]; efectivo?:"nuevo"|"cobrar" };
+export function payloadComanda({id,mesa,efectivo}: Aviso, panel: EstacionComanda) {
   const name = panel === 'barra' ? 'Barra' : 'Cocina';
+  if(efectivo)return {
+    title:(efectivo==='nuevo'?'Nuevo pedido en efectivo':'Cobro pendiente')+' · Mesa '+mesa,
+    body:efectivo==='nuevo'?'Preparar el pedido. Pendiente de cobrar.':'Han pasado cinco minutos. Hay que cobrar la mesa '+mesa+'.',
+    url:'/admin/'+panel+'#cobros',tag:'efectivo-'+efectivo+'-'+id+'-'+panel,
+  };
   return {
     title: 'Nueva comanda · '+name,
     body: `Mesa ${mesa}. Abre ${name} para ver la comanda.`,

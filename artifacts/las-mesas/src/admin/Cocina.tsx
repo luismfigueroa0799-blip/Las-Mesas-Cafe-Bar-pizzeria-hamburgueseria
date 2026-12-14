@@ -1,3 +1,4 @@
+import {CobrosMesa, PagoMesa} from './CobrosMesa';
 import { diaOperativo } from './dia-operativo';
 import { muestraComandasDeMesa, useFiltroMesas } from './filtro-mesas';
 import { accionCocina, etiquetaEstado, etiquetaTipo, estadoPedido, finalizado, tipoPedido } from '../../api/_pedido-operativo';
@@ -25,6 +26,7 @@ interface PedidoCocina {
   requiereBarra:boolean;
   barraLista:boolean;
   estadoPago: string;
+  vencido?:boolean;
   estadoCocina: EstadoCocina;
   fecha: string | null;
 }
@@ -378,6 +380,7 @@ const Cocina: React.FC = () => {
           ))}
         </div>
 
+        <CobrosMesa pedidos={pedidos} panel="cocina" token={token} refrescar={()=>void cargarPedidos(true)} />
         <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} oculto={!muestraComandasDeMesa(tipo)} vistaDia={vistaDia} />
 
         <div className="cocina-estado-filtros" role="group" aria-label="Filtrar por estado">
@@ -390,7 +393,7 @@ const Cocina: React.FC = () => {
         {pushMensaje && <div className={`cocina-error ${pushActivo ? 'cocina-info' : ''}`} role="status">{pushMensaje}</div>}
         {error && <div className="cocina-error" role="alert">{error}</div>}
         {cargando && !pedidos.length ? <div className="cocina-vacio"><RefreshCw className="cocina-spin" /> Cargando pedidos…</div> : null}
-        {!cargando && !error && filtrados.length === 0 && <div className="cocina-vacio"><ChefHat size={28} /><strong>No hay pedidos pagados en esta vista</strong><span>Los pedidos nuevos aparecerán automáticamente.</span></div>}
+        {!cargando && !error && filtrados.length === 0 && <div className="cocina-vacio"><ChefHat size={28} /><strong>No hay pedidos en esta vista</strong><span>Los pedidos nuevos aparecerán automáticamente.</span></div>}
 
         <div className="cocina-lista">
           {pedidosOrdenados.map((pedido) => {
@@ -408,7 +411,7 @@ const Cocina: React.FC = () => {
                     <span className={`cocina-tipo-tag ${mesa ? 'mesa' : 'domicilio'}`}>
                       {mesa?<UtensilsCrossed size={13}/>:tipoActual==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}
                     </span>
-                    <span className="cocina-hora"><Clock3 size={13} /> {horaPedido(pedido.fecha)}</span>
+                    <PagoMesa estado={pedido.estadoPago} /><span className="cocina-hora"><Clock3 size={13} /> {horaPedido(pedido.fecha)}</span>
                     <span className="cocina-codigo">#{pedido.codigo}</span>
                     {nuevoSinConfirmar && <span className="cocina-nuevo-tag">Nuevo</span>}
                     {minutos !== null && <span className={`cocina-espera ${minutos >= 15 ? 'retrasado' : ''}`}><Clock3 size={13} /> {minutos} min</span>}
@@ -431,7 +434,7 @@ const Cocina: React.FC = () => {
                 </ul>
 
                 <div className="cocina-pedido-foot">
-                  <div className="cocina-total"><span>Total</span><strong>{euro(pedido.total)}</strong>{pedido.estadoPago && <small>Pago: {pedido.estadoPago.replaceAll('_', ' ')}</small>}</div>
+                  <div className="cocina-total"><span>Total</span><strong>{euro(pedido.total)}</strong></div>
                   {proxima && <button type="button" className="cocina-accion" onClick={() => void cambiarEstado(pedido, proxima.estado)} disabled={actualizandoId === pedido.id}>
                     {actualizandoId === pedido.id ? <RefreshCw size={16} className="cocina-spin" /> : <Check size={17} />}
                     {actualizandoId === pedido.id ? 'Guardando…' : proxima.texto}

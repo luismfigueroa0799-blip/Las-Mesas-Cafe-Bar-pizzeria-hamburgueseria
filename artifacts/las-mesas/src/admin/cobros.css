@@ -1,0 +1,11 @@
+.lm-cobros{display:grid;gap:8px;margin:12px 0;scroll-margin-top:90px}
+.lm-cobro,.lm-pago{display:flex;align-items:center;gap:10px;font-weight:700;color:#713d05;background:#fff2c8}
+.lm-cobro{flex-wrap:wrap;padding:14px 16px;border:1px solid #deb152;border-left:6px solid #b96906;border-radius:14px}
+.lm-cobro.urgente{background:#ffdfda;color:#831914;border-color:#bc3128}
+.lm-cobro>div{flex:1;min-width:170px;display:grid;gap:4px}
+.lm-cobro strong{font-size:1.15rem}
+.lm-cobro span{font-size:.9rem}
+.lm-cobro button{background:#184e3a;color:white;border:0;border-radius:10px;padding:12px 18px;font:inherit;min-height:48px;cursor:pointer}
+.lm-cobro button:disabled{opacity:.6}
+.lm-pago{display:inline-flex;font-size:.84rem;padding:6px 10px;border-radius:10px;gap:5px}
+.lm-pago.pagado{background:#d9f5e4;color:#164c32}
