@@ -71,6 +71,7 @@ function timesForDate(date: string, horario: ConfiguracionHorario) {
 
 // Estado del aviso de pedido (confirmación o cancelación tras el pago).
 type AvisoPedido =
+  | { tipo: 'verificando' | 'pendiente' }
   | { tipo: 'confirmado'; idPedido: string; codigo: string; total: string; articulos: { name: string; qty: number }[]; mesa?: string }
   | { tipo: 'cancelado' }
   | { tipo: 'error'; mensaje: string }
@@ -272,81 +273,52 @@ function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Tras volver de Stripe comprobamos el pago y confirmamos el pedido.
-  // El ref evita que este efecto se repita en cada render: clearCart cambia de
-  // identidad en cada render y lo usaba como dependencia, lo que vaciaba el
-  // carrito y hacia que el pedido se enviara con total 0 e items vacios.
-  const confirmacionHecha = useRef(false);
   useEffect(() => {
-    if (confirmacionHecha.current) return;
-    confirmacionHecha.current = true;
-    const params = new URLSearchParams(window.location.search);
-    const estado = params.get('pedido');
-    const sessionId = params.get('session_id');
-    const codigo = params.get('codigo') ?? '';
-    // Conservar la mesa del QR al limpiar la URL tras pagar/cancelar, para que
-    // el cliente siga en la misma mesa y pueda pedir más sin escanear de nuevo.
-    const mesaParam = params.get('mesa');
-    const urlLimpia = () => {
-      const limpia = new URLSearchParams();
-      if (mesaParam) limpia.set('mesa', mesaParam);
-      const query = limpia.toString();
-      return window.location.pathname + (query ? '?' + query : '');
+    const params=new URLSearchParams(window.location.search);
+    const estado=params.get('pedido');
+    const mesa=params.get('mesa') || '';
+    const limpia=window.location.pathname+(mesa?'?mesa='+encodeURIComponent(mesa):'');
+    const finalizar=()=>{
+      try { sessionStorage.removeItem('lmCheckout'); } catch {}
+      history.replaceState({},'',limpia+(estado==='cancelado'?'#carta':''));
     };
-
-    if (estado === 'cancelado') {
-      setAvisoPedido({ tipo: 'cancelado' });
-      window.history.replaceState({}, '', urlLimpia() + '#carta');
+    if(estado==='cancelado'){
+      setAvisoPedido({tipo:'cancelado'});
+      finalizar();
       return;
     }
-    if (estado !== 'ok') return;
-
-    // Flujo con n8n: vuelve de Stripe con ?pedido=ok&codigo=ABC123 y no hay
-    // session_id que consultar. Se da por pagado y se muestra el codigo.
-    if (!sessionId) {
-      setAvisoPedido({
-        tipo: 'confirmado',
-        idPedido: '',
-        codigo,
-        total: '',
-        articulos: [],
-        mesa: mesaParam ?? undefined,
-      });
-      clearCart();
-      window.history.replaceState({}, '', urlLimpia());
-      return;
-    }
-
-    let vigente = true;
-    (async () => {
+    if(estado!=='ok') return;
+    let id=params.get('session_id');
+    if(!id) {
       try {
-        const respuesta = await fetch(`/api/pedido?session_id=${encodeURIComponent(sessionId)}`);
-        const datos = await respuesta.json();
-        if (!vigente) return;
-        if (!respuesta.ok || !datos.pagado) {
-          setAvisoPedido({ tipo: 'error', mensaje: datos?.error ?? 'No hemos podido confirmar el pago.' });
-        } else {
-          setAvisoPedido({
-            tipo: 'confirmado',
-            idPedido: String(datos.idPedido ?? '').slice(-8).toUpperCase(),
-            codigo,
-            total: datos.total ?? '',
-            articulos: Array.isArray(datos.articulos)
-              ? datos.articulos.map((a: { name: string; qty: number }) => ({ name: a.name, qty: a.qty }))
-              : [],
-            mesa: mesaParam ?? undefined,
-          });
-        }
+        const previo=JSON.parse(sessionStorage.getItem('lmCheckout') || 'null');
+        if(previo && Date.now()-previo.fecha<3600000 && String(previo.mesa)===mesa) id=previo.id;
+      } catch {}
+    }
+    if(!id) {setAvisoPedido({tipo:'pendiente'});return;}
+    const endpoint='/api/pedido?session_id='+encodeURIComponent(id);
+    let activo=true, timer=0;
+    setAvisoPedido({tipo:'verificando'});
+    async function consultar(intento:number) {
+      let datos;
+      try {
+        const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+        if(r.ok) datos=await r.json();
+      } catch { /* Una interrupción no implica que el cobro falló. */ }
+      if(!activo) return;
+      if(datos?.pagado===true){
+        setAvisoPedido({tipo:'confirmado',codigo:String(datos.codigo || ''),idPedido:'',
+          total:datos.total,articulos:[],mesa:mesa || undefined});
         clearCart();
-      } catch {
-        if (vigente) setAvisoPedido({ tipo: 'error', mensaje: 'No hemos podido confirmar el pago.' });
-      }
-    })();
-
-    window.history.replaceState({}, '', urlLimpia());
-    return () => {
-      vigente = false;
-    };
+        finalizar();
+      } else if(datos?.estado==='caducado'){
+        setAvisoPedido({tipo:'error',mensaje:'La sesión de pago ha caducado.'});
+        finalizar();
+      } else if(intento<3) timer=window.setTimeout(()=>consultar(intento+1),2500);
+      else setAvisoPedido({tipo:'pendiente'});
+    }
+    void consultar(0);
+    return ()=>{activo=false;window.clearTimeout(timer);};
   }, []);
 
   /**
@@ -796,6 +768,13 @@ function App() {
       {avisoPedido && (
         <div className={`pedido-aviso pedido-aviso-${avisoPedido.tipo}`} role="status" data-testid="pedido-aviso">
           <div className="pedido-aviso-inner">
+            {avisoPedido.tipo === 'verificando' && <strong>Estamos verificando tu pago…</strong>}
+            {avisoPedido.tipo === 'pendiente' && (
+              <div><strong>Pago pendiente de confirmación</strong>
+                <p>Evita pagar otra vez. Si el cargo aparece en tu banco, consulta con el local.</p>
+                <button type="button" onClick={()=>window.location.reload()}>Volver a comprobar</button>
+              </div>
+            )}
             {avisoPedido.tipo === 'confirmado' && (
               <>
                 <span className="pedido-aviso-icon" aria-hidden="true">✓</span>
@@ -804,7 +783,7 @@ function App() {
                   <p>
                     {avisoPedido.mesa
                       ? `Tu pedido para la mesa ${avisoPedido.mesa} está confirmado.`
-                      : 'Te hemos enviado la confirmación por correo.'}
+                      : 'Hemos confirmado tu pago.'}
                     {avisoPedido.codigo && <>{' '}{t('pedido.codigo')} <b>{avisoPedido.codigo}</b>.</>}
                     {avisoPedido.idPedido && <>{' '}{t('pedido.referencia')} <b>{avisoPedido.idPedido}</b>.</>}
                     {avisoPedido.total && <>{' '}{t('pedido.total')} <b>{avisoPedido.total} €</b>.</>}

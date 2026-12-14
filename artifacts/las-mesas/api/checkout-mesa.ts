@@ -1,3 +1,4 @@
+import { vincular, entornoValido } from './_pagos.js';
 import { rechazo } from './_servicios.js';
 // Creación de sesión de pago para pedidos de MESA (QR de mesa).
 //
@@ -166,6 +167,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
 
+  if(!entornoValido(false) && !entornoValido(true)) {
+    responder(res,{error:'Comprueba el entorno de Stripe.'},503);
+    return;
+  }
   const webhook = urlWebhookN8n(true);
   if (!webhook) {
     log('N8N_WEBHOOK_MESA_URL no está configurada');
@@ -224,7 +229,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       checkout_url: datosRespuesta?.checkout_url,
     });
 
-    return responder(res, datosRespuesta ?? { ok: true }, 200);
+    const url=datosRespuesta?.checkout_url ?? datosRespuesta?.url;
+    const session_id=await vincular(url,String(datosRespuesta?.pedido_id ?? datosRespuesta?.id_pedido ?? ''),Math.round(Number(total)*100));
+    return responder(res,{...datosRespuesta,session_id},200);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       return responder(

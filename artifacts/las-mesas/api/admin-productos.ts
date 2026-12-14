@@ -1,3 +1,4 @@
+import { entregar } from './_pagos.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { operarJornadas } from './_jornada-diaria.js';
 import { prepararPartes, repartirPedidos } from './_pedido-partes.js';
@@ -202,6 +203,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     }
     try {
       await prepararPartes(pool);
+      // Recupera entregas si Stripe agota los reintentos o el pago se confirmó desde el retorno.
+      await entregar(pool).catch((e)=>{if(e.code!=='42P01') console.warn('Aviso de pago pendiente');});
       const resultado = await pool.query(
         `select p.id, p.id_pedido, p.cliente_nombre, p.cliente_telefono, p.direccion,
                 p.productos, p.total, p.tipo_entrega, p.estado, p.estado_cocina, p.barra_listo, p.fecha,

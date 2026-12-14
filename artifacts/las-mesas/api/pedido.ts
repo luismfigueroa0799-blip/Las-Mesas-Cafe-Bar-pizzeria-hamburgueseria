@@ -1,3 +1,4 @@
+import { confirmar, conexion, entregar, entornoValido } from './_pagos.js';
 // Consulta una sesión de Stripe para confirmar que el pago se completó.
 // Se usa en la página de retorno para mostrar la confirmación del pedido.
 //
@@ -69,7 +70,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     sessionId = String((req.body as Record<string, unknown>).session_id ?? '');
   }
 
-  if (!sessionId) {
+  if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId) || !entornoValido(sessionId.startsWith('cs_live_'))) {
     responder(res, { error: 'Falta session_id' }, 400);
     return;
   }
@@ -78,7 +79,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const respuesta = await g.fetch(
       `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
       {
-        headers: { Authorization: `Bearer ${secretKey}` },
+        signal: AbortSignal.timeout(6000), headers: { Authorization: `Bearer ${secretKey}` },
       },
     );
 
@@ -88,27 +89,14 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       return;
     }
 
-    const pagado = datos.payment_status === 'paid' || datos.status === 'complete';
-    let articulos: unknown = [];
-    try {
-      articulos = datos.metadata?.items ? JSON.parse(datos.metadata.items) : [];
-    } catch {
-      articulos = [];
+    if(datos.id!==sessionId) throw Error();
+    if(datos.payment_status!=='paid' || datos.status!=='complete'){
+      return responder(res,{pagado:false,estado:datos.status==='expired'?'caducado':'pendiente'});
     }
-
-    responder(res, {
-      idPedido: datos.id,
-      pagado,
-      estado: datos.payment_status,
-      total: datos.amount_total ? (datos.amount_total / 100).toFixed(2) : '',
-      moneda: datos.currency ?? 'eur',
-      correo: datos.customer_details?.email ?? datos.customer_email ?? '',
-      articulos,
-      modoRecogida: datos.metadata?.modoRecogida ?? 'recogida',
-      mesa: datos.metadata?.mesa ?? '',
-      fecha: datos.created ? new Date(datos.created * 1000).toISOString() : '',
-    });
-  } catch (error) {
-    responder(res, { error: 'No se pudo consultar Stripe' }, 502);
+    const codigo=await confirmar(datos,null);
+    await entregar(conexion(),sessionId).catch(()=>console.warn('Avisos en cola'));
+    responder(res,{pagado:true,codigo,total:(datos.amount_total/100).toFixed(2)});
+  } catch {
+    responder(res,{pagado:false,error:'Pago pendiente de verificación.'},503);
   }
 }

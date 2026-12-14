@@ -1,3 +1,4 @@
+import { vincular, entornoValido } from './_pagos.js';
 import { rechazo } from './_servicios.js';
 // Creación de la sesión de pago.
 //
@@ -615,8 +616,7 @@ function lineasComoTexto(
  * Crea el pedido en la base de datos.
  *
  * La base de datos de los pedidos es **Neon** (la misma que usa el flujo de
- * n8n y la tablet). Si la web todavia no tiene `DATABASE_URL` de Neon, se usa
- * Supabase como fallback.
+ * n8n y la tablet). El pago requiere que Neon esté disponible.
  *
  * Es el plan B: si el flujo de n8n no responde (caido o en error), la web
  * sigue funcionando creando el pedido y la sesion de pago por su cuenta.
@@ -629,7 +629,7 @@ async function crearPedido(datos: {
   direccion: string;
   tipo: string;
   codigo: string;
-}): Promise<{ id: number; base: 'neon' | 'supabase' } | null> {
+}): Promise<{ id: number; base: 'neon' } | null> {
   const productos = datos.lineas.map((l) => ({
     id: l.id,
     qty: l.qty,
@@ -658,44 +658,10 @@ async function crearPedido(datos: {
     log('[checkout] no se pudo crear el pedido en Neon');
   }
 
-  // 2) Supabase (fallback)
-  const cfg = configSupabase();
-  if (!cfg) return null;
-  try {
-    const r = await g.fetch(cfg.url + '/rest/v1/pedidos', {
-      method: 'POST',
-      headers: {
-        apikey: cfg.key,
-        Authorization: 'Bearer ' + cfg.key,
-        'Content-Type': 'application/json',
-        Prefer: 'return=representation',
-      },
-      body: JSON.stringify({
-        tipo: datos.tipo,
-        items: productos,
-        total: datos.total,
-        estado: 'pendiente_pago',
-        cliente_nombre: datos.nombre,
-        cliente_telefono: datos.telefono,
-        direccion: datos.direccion,
-      }),
-    });
-    if (!r.ok) {
-      log('[checkout] no se pudo crear el pedido en Supabase:', r.status, (await r.text()).slice(0, 200));
-      return null;
-    }
-    const filas: any[] = await r.json();
-    const id = Number(filas?.[0]?.id);
-    if (!Number.isFinite(id) || id <= 0) return null;
-    log('[checkout] Pedido creado en Supabase (fallback)', { id });
-    return { id, base: 'supabase' };
-  } catch (error) {
-    log('[checkout] error creando el pedido en Supabase:', error);
-    return null;
-  }
+  return null;
 }
 
-// ── Conexion con Neon (Postgres gestionado) ──
+// Conexion con Neon (Postgres gestionado) ──
 //
 // Los pedidos se guardan en Neon, que es la base de datos que usa el flujo de
 // n8n y la tablet. La conexion se hace con `pg` (node-postgres) usando la
@@ -1094,6 +1060,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
   const env = entorno();
   // Si la variable no esta puesta o es un placeholder, se usa la de por defecto.
+  if(!entornoValido(false) && !entornoValido(true)) {
+    responder(res,{error:'Comprueba el entorno de Stripe.'},503);
+    return;
+  }
   const webhook = urlWebhookN8n(true);
   if (!webhook) {
     log('[checkout] N8N_WEBHOOK_URL no esta configurada');
@@ -1509,7 +1479,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     idPedido: '',
     idPago: '',
     fecha: new Date().toISOString(),
-    modoPrueba: true,
+    modoPrueba: entornoValido(false),
     correo: email,
     tipoEntrega: tipoEntrega,
     recogida: tipoEntrega !== 'domicilio',
@@ -1539,7 +1509,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     cancel_url: urlCancelacion,
     url_exito: urlExito,
     url_cancelacion: urlCancelacion,
-    tipo: mesa ? 'mesa' : 'domicilio',
+    tipo: mesa ? 'mesa' : esDomicilio ? 'domicilio' : 'recogida',
     modo_entrega: tipoEntrega,
     mesa: mesa || null,
     mesa_id: mesa ? Number(mesa) : null,
@@ -1622,7 +1592,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         nombre,
         telefono: telefonoFinal,
         direccion: direccionFinal,
-        tipo: mesa ? 'mesa' : 'domicilio',
+        tipo: mesa ? 'mesa' : esDomicilio ? 'domicilio' : 'recogida',
         codigo: codigoPedido,
       });
       if (!nuevo) {
@@ -1685,7 +1655,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       totalCentimos: String(Math.round(totalEuros * 100)),
       total_centimos: String(Math.round(totalEuros * 100)),
       numArticulos: String(lineas.length),
-      tipo: mesa ? 'mesa' : 'domicilio',
+      tipo: mesa ? 'mesa' : esDomicilio ? 'domicilio' : 'recogida',
       tipoEntrega: tipoEntrega,
       tipo_entrega: String(tipoEntrega ?? ''),
       modoRecogida: mesa ? 'mesa' : 'recogida',
@@ -1736,7 +1706,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           ...(costoEnvio > 0 ? [{ nombre: 'Gastos de envío', importe: costoEnvio }] : []),
           ...(recargoEuros > 0 ? [{ nombre: 'Recargo por servicio a domicilio (25%)', importe: recargoEuros }] : []),
         ],
-        esDomicilio ? totalCentimos : undefined,
+        totalCentimos,
       );
       if (propia) {
         urlSesion = propia.url;
@@ -1806,7 +1776,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       total_cents: Math.round(totalEuros * 100),
     });
 
+    const session_id=await vincular(urlSesion,pedidoId,totalCentimos);
     responder(res, {
+      session_id,
       url: urlSesion,
       pedido_id: pedidoId,
       // El total siempre es el de la carta (el mismo que calcula n8n).
@@ -1822,13 +1794,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   } catch (error) {
     const mensaje = error instanceof Error ? error.message : String(error);
     log('[checkout] No se pudo contactar con n8n:', mensaje, error);
-    // Se devuelve el motivo real para poder diagnosticarlo desde el navegador.
     responder(
       res,
       {
         error: 'No se pudo contactar con el servidor de pedidos',
-        detalle: mensaje,
-        url: webhook,
+        detalle: 'Revisa la sesión y el importe del pedido.',
       },
       502,
     );

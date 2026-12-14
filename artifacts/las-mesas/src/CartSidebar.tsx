@@ -370,6 +370,9 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
             continue;
           }
 
+          try {
+            sessionStorage.setItem('lmCheckout', JSON.stringify({id:datosRespuesta.session_id,fecha:Date.now(),mesa:mesaUrl || ''}));
+          } catch { /* Stripe también puede incluir el identificador en el retorno. */ }
           window.location.assign(urlSesion);
           return;
         } catch (error) {
