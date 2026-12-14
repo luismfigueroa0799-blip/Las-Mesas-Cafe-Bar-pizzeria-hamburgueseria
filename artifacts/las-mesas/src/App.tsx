@@ -154,10 +154,30 @@ function App() {
   const parametrosPedido = new URLSearchParams(search);
   const entregaUrl = parametrosPedido.get('entrega');
   const [entregaElegida, setEntregaElegida] = useState<'recogida' | 'domicilio' | null>(null);
-  const tipoEntrega = entregaElegida ?? (entregaUrl === 'domicilio' ? 'domicilio' : 'recogida');
+  const [servicios,setServicios] = useState<{reparto:boolean;mesaPermitida:boolean}|null>();
+  useEffect(()=>{
+    if (location.startsWith('/admin') || location === '/camarero') return;
+    let c: AbortController | undefined;
+    function cargar() {
+      c?.abort();
+      const actual = c = new AbortController();
+      fetch('/api/productos?vista=servicios',{cache:'no-store',signal:actual.signal})
+        .then(async r=>{if(!r.ok) throw Error();return r.json();})
+        .then(s=>{if(!actual.signal.aborted) setServicios(s);})
+        .catch(()=>{if(!actual.signal.aborted)setServicios(null);});
+    }
+    cargar();
+    const id=window.setInterval(()=>{if(!document.hidden)cargar();},60000);
+    window.addEventListener('focus',cargar);
+    window.addEventListener('online',cargar);
+    return ()=>{c?.abort();clearInterval(id);window.removeEventListener('focus',cargar);window.removeEventListener('online',cargar);};
+  },[location,search]);
+  const reparto = servicios?.reparto === true;
+  const solicitada = entregaElegida ?? (entregaUrl === 'domicilio' ? 'domicilio' : 'recogida');
   useEffect(() => {
     if (entregaUrl === 'domicilio' || entregaUrl === 'recogida') setEntregaElegida(entregaUrl);
   }, [entregaUrl]);
+  const tipoEntrega = reparto ? solicitada : 'recogida';
   const mesaQuery = parametrosPedido.get('mesa');
   const mesaActual = mesaQuery && Number.isInteger(Number(mesaQuery)) && Number(mesaQuery) >= 1 && Number(mesaQuery) <= 9
     ? String(Number(mesaQuery))
@@ -476,7 +496,7 @@ function App() {
             <fieldset className="menu-order-mode">
               <legend>{t('carrito.tipoEntrega')}</legend>
               <div>
-                {(['domicilio', 'recogida'] as const).map((tipo) => (
+                {(reparto ? ['domicilio','recogida'] as const : ['recogida'] as const).map((tipo) => (
                   <label key={tipo}>
                     <input type="radio" name="tipo-entrega-carta" value={tipo} checked={tipoEntrega === tipo} onChange={() => setEntregaElegida(tipo)} />
                     <span>{t(`carrito.${tipo}`)}</span>
@@ -588,7 +608,7 @@ function App() {
           <p className="eyebrow"><span className="gold-dot" /> {t('casa.titulo')}</p>
           <h2 id="home-about-title">{t('local.volver.cena')}<br /><em>{t('local.quedate')}</em></h2>
           <p>{t('local.esencia.p1')}</p>
-          <p>{t('local.esencia.p2')}</p>
+          {reparto && <p>{t('local.esencia.p2')}</p>}
           <div className="home-about-tags"><span>{t('home.galeria.compartir')}</span><span>{t('home.galeria.billar')}</span><span>Las Mesas · Gran Canaria</span></div>
           <Link className="home-about-more" href="/local">{t('home.acceso.conocenos')}</Link>
         </div>
@@ -665,7 +685,7 @@ function App() {
         <div className="shell essence-grid">
           <div className="section-index">01 <span>— LA CASA</span></div>
           <div className="essence-title"><p className="eyebrow">{t('casa.titulo')}</p><h2 id="esencia-title">{t('local.volver.cena')}<br /><em>{t('local.quedate')}</em></h2></div>
-          <div className="essence-text"><p>{t('local.esencia.p1')}</p><p>{t('local.esencia.p2')}</p><a className="text-link dark-link" href="#contacto">{t('local.contacto')} <ArrowRight size={15} /></a></div>
+          <div className="essence-text"><p>{t('local.esencia.p1')}</p>{reparto && <p>{t('local.esencia.p2')}</p>}<a className="text-link dark-link" href="#contacto">{t('local.contacto')} <ArrowRight size={15} /></a></div>
         </div>
       </section>
       <section className="gallery-section section-pad" id="local-galeria" aria-labelledby="gallery-title">
@@ -819,6 +839,22 @@ function App() {
           </div>
         </div>
       )}
+      {(mesaActual && !servicios?.mesaPermitida) || (!mesaActual && solicitada === 'domicilio' && !reparto) ? (
+        <main className="lm-servicio lm-aviso-local" role="status">
+          <strong>Las Mesas · Café Bar</strong>
+          {servicios === undefined ? <p>Comprobando disponibilidad…</p> : mesaActual ? <>
+            <h1>Mesa {mesaActual}</h1>
+            <p>{servicios ? 'Conéctate a la wifi de clientes del local para pedir en mesa.' : 'No hemos podido comprobar la conexión. Inténtalo de nuevo o avisa al camarero.'}</p>
+            <button onClick={()=>window.location.reload()}>Volver a comprobar</button>
+            <a href="/carta">Consultar la carta</a>
+          </> : <>
+            <h1>Recogida en el local</h1>
+            <p>El reparto no está disponible. Conservamos tus productos para que puedas revisar el total antes de pagar.</p>
+            <button onClick={()=>{setEntregaElegida('recogida');navegar('/carta?entrega=recogida',{replace:true});}}>Elegir recogida</button>
+            <a href="/">Volver al inicio</a>
+          </>}
+        </main>
+      ) : <>
       <div className="topline"><span>Pizzeria Las Mesas · Gran Canaria</span><span>{t('home.hero.desc2')}</span><a href={phoneHref} data-testid="link-call-top">{phone}</a></div>
       <div className="site-topbar">
       <header className={compactHeader ? 'site-header compact' : 'site-header'}>
@@ -903,7 +939,7 @@ function App() {
             <a href="/accesibilidad">Accesibilidad</a>
             <button className="footer-privacy-settings" type="button" onClick={() => window.dispatchEvent(new Event('lm:abrir-preferencias-privacidad'))}>Preferencias de privacidad</button>
           </nav>
-          <p>Condiciones de envío: Los precios de la carta son para consumo en local o recogida. Los pedidos a domicilio tienen un recargo del 25% sobre el precio de los productos y un coste de envío de 1,50 €/km (máximo 8 km).</p>
+          {reparto && <p>Condiciones de envío: Los precios de la carta son para consumo en local o recogida. Los pedidos a domicilio tienen un recargo del 25% sobre el precio de los productos y un coste de envío de 1,50 €/km (máximo 8 km).</p>}
         </div>
       </footer>
       {mostrarCarritoFlotante && !cartOpen && (
@@ -916,6 +952,7 @@ function App() {
       <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
         tipoEntrega={tipoEntrega} />
       <RuletaPremio onAbrirCarrito={() => setCartOpen(true)} />
+      </>}
       <AvisoCookies />
     </>
   );

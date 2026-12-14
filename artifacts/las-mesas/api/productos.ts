@@ -1,3 +1,4 @@
+import { publico } from './_servicios.js';
 // API de la carta: devuelve los productos.
 //
 // Los productos viven en NEON (la misma base de datos que los pedidos), en la
@@ -244,6 +245,13 @@ async function gruposConOpciones(): Promise<any[]> {
 
 export default async function handler(req: Req, res: Res): Promise<void> {
   const vista = String(req?.query?.vista ?? '');
+  if (vista === 'servicios' && req.method === 'GET') {
+    try {
+      return responder(res,await publico(await poolDeNeon(), req));
+    } catch {
+      return responder(res,{error:'Servicios no disponibles'},503);
+    }
+  }
   if ((!req?.method || req.method === 'GET') && vista === 'horario') {
     responder(res, { horario: await horarioPublico() });
     return;

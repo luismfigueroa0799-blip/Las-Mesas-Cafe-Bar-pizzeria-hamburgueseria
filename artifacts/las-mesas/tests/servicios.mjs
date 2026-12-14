@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {administrar, publico, rechazo} from '../api/_servicios.ts';
+process.env.VERCEL='1';
+let fila={reparto:false,wifi:null};
+const db={async query(sql,v){
+  assert.match(sql,/lm_servicios_preview/);
+  if(sql.startsWith('INSERT')) fila[sql.includes('excluded.wifi')?'wifi':'reparto']=v[0];
+  return {rows:[{...fila}]};
+}};
+const local={headers:{'x-vercel-forwarded-for':'203.0.113.1'}};
+const fuera={headers:{'x-vercel-forwarded-for':'198.51.100.2'}};
+assert.deepEqual(await publico(db,fuera),{reparto:false,mesaPermitida:true});
+assert.ok(await rechazo(db,local,'domicilio',''));
+await assert.rejects(administrar(db,fuera,{accion:'registrar_wifi',confirmar:'203.0.113.1'}));
+await administrar(db,local,{accion:'registrar_wifi',confirmar:'203.0.113.1'});
+assert.equal(await rechazo(db,local,'mesa','2'),null);
+assert.ok(await rechazo(db,fuera,'mesa','2'));
+assert.ok(await rechazo(db,{},'mesa','2'));
+assert.ok(await rechazo(db,fuera,'recogida','2'));
+assert.equal(await rechazo(db,fuera,'recogida',''),null);
+await administrar(db,local,{accion:'reparto',activo:true});
+assert.equal(await rechazo(db,fuera,'domicilio',''),null);
+assert.deepEqual(await publico(db,fuera),{reparto:true,mesaPermitida:false});
+await administrar(db,local,{accion:'quitar_wifi',confirmar:true});
+assert.deepEqual(await publico(db,fuera),{reparto:true,mesaPermitida:true});
+await administrar(db,local,{accion:'reparto',activo:false});
+assert.ok(await rechazo(db,fuera,'domicilio',''));
+console.log('OK servicios');

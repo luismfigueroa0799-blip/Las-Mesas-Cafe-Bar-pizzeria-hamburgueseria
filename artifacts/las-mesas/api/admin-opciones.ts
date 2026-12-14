@@ -1,3 +1,4 @@
+import { administrar } from './_servicios.js';
 // CRUD de grupos de opciones y sus opciones (panel de administración).
 // La tabla de opciones se llama product_options (options es reservada en PG).
 //
@@ -151,6 +152,17 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   }
 
   const metodo = String(req.method ?? 'GET').toUpperCase();
+  if (req.query?.vista === 'servicios' && ['GET','POST'].includes(metodo)) {
+    res.setHeader('Cache-Control','private, no-store');
+    try {
+      const pool = await poolDeNeon();
+      if (!pool) throw new Error();
+      const estado = await administrar(pool, req, metodo === 'POST' ? req.body ?? {} : undefined);
+      return responder(res,estado);
+    } catch {
+      return responder(res,{error:'No se pudo verificar el ajuste. Recarga y comprueba la conexión.'},503);
+    }
+  }
   if (metodo === 'GET') {
     if (String(req.query?.vista ?? '') === 'horario') {
       try {

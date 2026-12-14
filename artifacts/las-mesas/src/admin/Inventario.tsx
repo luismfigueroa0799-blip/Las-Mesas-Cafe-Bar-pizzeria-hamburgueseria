@@ -1,3 +1,4 @@
+import Servicios from './Servicios';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ClipboardList, LayoutDashboard, Package, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
@@ -680,6 +681,7 @@ const Inventario: React.FC = () => {
         </>
       )}
 
+      {seccion === 'inicio' && <Servicios token={token} />}
       {seccion === 'horario' && <div className="lm-admin-schedule"><HorarioAdmin token={token} /></div>}
 
       {editor && (

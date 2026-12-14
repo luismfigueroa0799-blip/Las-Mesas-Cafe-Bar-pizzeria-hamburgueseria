@@ -1,3 +1,4 @@
+import { rechazo } from './_servicios.js';
 // Creación de sesión de pago para pedidos de MESA (QR de mesa).
 //
 // Flujo:
@@ -69,6 +70,15 @@ function urlWebhookN8n(produccion: boolean): string {
 }
 
 let poolHorario: any = null;
+async function poolDeMesa() {
+    const env = (g.process?.env ?? {}) as Record<string, string | undefined>;
+    const connection = String(env.DATABASE_URL ?? env.NEON_DATABASE_URL ?? '').trim();
+    if (connection && !poolHorario) {
+      const pg: any = await import('pg'); const Pool = pg?.default?.Pool ?? pg?.Pool;
+      if (Pool) poolHorario = new Pool({ connectionString: connection, max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000, ssl: connection.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false } });
+    }
+    return poolHorario;
+}
 async function pedidoPermitidoPorHorario(): Promise<boolean> {
   const horarioInicial = { semanal: [
     [{ inicio: '18:00', fin: '23:00' }], [{ inicio: '18:00', fin: '23:00' }],
@@ -77,12 +87,7 @@ async function pedidoPermitidoPorHorario(): Promise<boolean> {
     [{ inicio: '12:00', fin: '17:00' }],
   ], festivos: [] as any[] };
   try {
-    const env = (g.process?.env ?? {}) as Record<string, string | undefined>;
-    const connection = String(env.DATABASE_URL ?? env.NEON_DATABASE_URL ?? '').trim();
-    if (connection && !poolHorario) {
-      const pg: any = await import('pg'); const Pool = pg?.default?.Pool ?? pg?.Pool;
-      if (Pool) poolHorario = new Pool({ connectionString: connection, max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000, ssl: connection.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false } });
-    }
+    await poolDeMesa();
     const filas = poolHorario ? await poolHorario.query('select config from public.business_hours where id=$1', ['local']).then((r: any) => r.rows ?? []).catch(() => []) : [];
     const horario = filas[0]?.config ?? horarioInicial;
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Atlantic/Canary', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
@@ -138,6 +143,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     );
   }
 
+  try {
+    const motivo = await rechazo(await poolDeMesa(), req, 'mesa', String(mesaNum));
+    if (motivo) return responder(res,{error:motivo},403);
+  } catch {
+    return responder(res,{error:'No se pudo comprobar el servicio. Inténtalo de nuevo.'},503);
+  }
   if (!(await pedidoPermitidoPorHorario())) {
     return responder(res, { error: 'El local está cerrado en este momento y no se pueden enviar pedidos por mesa.' }, 403);
   }

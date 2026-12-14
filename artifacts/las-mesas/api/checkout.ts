@@ -1,3 +1,4 @@
+import { rechazo } from './_servicios.js';
 // Creación de la sesión de pago.
 //
 // El flujo es el mismo que usa la app de hamburguesería/pizzería:
@@ -1129,6 +1130,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const mesa = String(body.mesa ?? '').trim();
   const notaCliente = String(body.nota ?? '').trim().slice(0, 500);
   const tipoEntrega = String(body.tipoEntrega ?? '').trim() || (mesa ? 'mesa' : 'recogida');
+  try {
+    const motivo = await rechazo(await poolDeNeon(), req, tipoEntrega, mesa);
+    if (motivo) return responder(res,{error:motivo},403);
+  } catch {
+    return responder(res,{error:'No se pudo comprobar el servicio. Inténtalo de nuevo.'},503);
+  }
   // Envío por distancia: 1,50 €/km, máximo 8 km. Lo fija el servidor.
   const PRECIO_POR_KM = 1.5;
   const MAX_KM = 8;
