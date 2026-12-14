@@ -1,7 +1,7 @@
 {
   "framework": "vite",
   "functions": {
-    "api/recordar-cobro.ts": { "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "cobros-mesa" }] }
+    "api/webhook.ts": { "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "cobros-mesa" }] }
   },
   "outputDirectory": "dist/public",
   "redirects": [

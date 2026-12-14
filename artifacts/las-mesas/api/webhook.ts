@@ -1,6 +1,13 @@
 import { firmaValida, entornoValido, confirmar, conexion, entregar } from './_pagos.js';
 
 export async function POST(request:Request) {
+  // Solo los mensajes de la cola pueden activar la revisión de vencimientos.
+  // Los pagos siguen requiriendo la firma de Stripe sobre el cuerpo original.
+  if (!request.headers.has('stripe-signature') &&
+      (request.headers.has('ce-type') || request.headers.get('content-type')?.includes('application/cloudevents+json'))) {
+    const {procesarCobro}=await import('./_recordar-cobro.js');
+    return procesarCobro(request);
+  }
   const secret=process.env.STRIPE_WEBHOOK_SECRET;
   if(!secret) return new Response(null,{status:503});
   const raw=Buffer.from(await request.arrayBuffer());
