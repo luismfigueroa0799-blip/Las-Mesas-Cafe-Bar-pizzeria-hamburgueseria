@@ -380,7 +380,7 @@ const Cocina: React.FC = () => {
           ))}
         </div>
 
-        <CobrosMesa pedidos={pedidos} panel="cocina" token={token} refrescar={()=>void cargarPedidos(true)} />
+        <CobrosMesa pedidos={pedidos} panel="cocina" />
         <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} oculto={!muestraComandasDeMesa(tipo)} vistaDia={vistaDia} />
 
         <div className="cocina-estado-filtros" role="group" aria-label="Filtrar por estado">

@@ -2,10 +2,19 @@
 .lm-cobro,.lm-pago{display:flex;align-items:center;gap:10px;font-weight:700;color:#713d05;background:#fff2c8}
 .lm-cobro{flex-wrap:wrap;padding:14px 16px;border:1px solid #deb152;border-left:6px solid #b96906;border-radius:14px}
 .lm-cobro.urgente{background:#ffdfda;color:#831914;border-color:#bc3128}
-.lm-cobro>div{flex:1;min-width:170px;display:grid;gap:4px}
+.lm-cobro>div:not(.lm-accion-cobro){flex:1;min-width:170px;display:grid;gap:4px}
 .lm-cobro strong{font-size:1.15rem}
 .lm-cobro span{font-size:.9rem}
-.lm-cobro button{background:#184e3a;color:white;border:0;border-radius:10px;padding:12px 18px;font:inherit;min-height:48px;cursor:pointer}
-.lm-cobro button:disabled{opacity:.6}
+.barra-page .lm-confirmar-cobro{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;font-weight:700;background:#184e3a;color:white;border:0;border-radius:10px;padding:12px 18px;font:inherit;min-height:48px;cursor:pointer}
+.barra-page .lm-confirmar-cobro:disabled{opacity:.6}
 .lm-pago{display:inline-flex;font-size:.84rem;padding:6px 10px;border-radius:10px;gap:5px}
 .lm-pago.pagado{background:#d9f5e4;color:#164c32}
+
+.barra-page .lm-confirmar-cobro{font-weight:700;min-height:52px;line-height:1.25;white-space:normal}
+.barra-page .lm-confirmar-cobro:active{background:#103525}
+.barra-page .barra-pedido-pie{flex-wrap:wrap}
+.barra-pedido-pie .lm-accion-cobro{flex:1 1 210px}
+.lm-accion-cobro p[role=alert]{padding:8px;margin:6px 0 0;background:#831914;color:white;border-radius:8px}
+html.dark .barra-page .lm-cobro :is(strong,span),html.dark .barra-page .lm-pago{color:#492405!important}
+html.dark .barra-page .lm-pago.pagado{color:#164c32!important}
+@media(max-width:850px){.lm-cobro .lm-accion-cobro{width:100%}.barra-pedido-pie .lm-accion-cobro{flex:auto;width:100%}}
