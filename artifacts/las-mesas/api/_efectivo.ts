@@ -33,8 +33,8 @@ export async function registrarEfectivo(db:any,d:{clave:string;mesa:number;codig
       return {...previo.rows[0],nuevo:false};
     }
     const {rows:[p]}=await cx.query(`insert into public.pedidos(id_pedido,cliente_nombre,cliente_telefono,direccion,productos,total,tipo_entrega,estado,fecha)
-      values($1,$2,'',$2,$3,$4,'mesa','pendiente',now()) returning id,id_pedido as codigo`,
-      [d.codigo,'Mesa '+d.mesa,JSON.stringify(d.productos),d.centimos/100]);
+      values($1,$2,'',$5,$3,$4,'mesa','pendiente',now()) returning id,id_pedido as codigo`,
+      [d.codigo,'Mesa '+d.mesa,JSON.stringify(d.productos),d.centimos/100,'Mesa '+d.mesa]);
     if(d.premios.length){
       const r=await cx.query('update public.ruleta_vales set redeemed_at=now() where token_hash=any($1::text[]) and redeemed_at is null',[d.premios]);
       if(r.rowCount!==d.premios.length)throw Error('premio ya usado');

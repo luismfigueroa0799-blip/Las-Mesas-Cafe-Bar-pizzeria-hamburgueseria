@@ -1054,9 +1054,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const p=await registrarEfectivo(db,{mesa:Number(mesa),clave:body.solicitud!,centimos:totalCentimos,
         codigo:'MES-'+mesa+'-'+generarCodigoPedido(),premios:hashesTokensPremio,
         productos:lineas.map(l=>({...l,nota:notaCliente}))});
+      console.info('[efectivo] guardado',{id:p.id,nuevo:p.nuevo});
       if(p.nuevo)await avisosEfectivo(db,Number(p.id),Number(mesa)).catch(()=>console.warn('Pedido guardado sin aviso',p.id));
       return responder(res,{ok:true,efectivo:true,codigo:p.codigo,total:totalEuros});
-    } catch {return responder(res,{error:'No se pudo confirmar la comanda. Consulta con barra antes de repetir.'},503);}
+    } catch (error) {
+      const e=error as {code?:string;constraint?:string;column?:string};
+      console.error('[efectivo] fallo al guardar',{codigo:e.code,restriccion:e.constraint,columna:e.column});
+      return responder(res,{error:'No se pudo confirmar la comanda. Consulta con barra antes de repetir.'},503);}
   }
   const codigoPedido = generarCodigoPedido();
   const direccionFinal = direccionCompleta || 'Recogida en el local';

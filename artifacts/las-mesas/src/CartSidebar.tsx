@@ -254,7 +254,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     const llave='lm-caja-'+mesaUrl;
     let solicitud='';
     if(efectivo){
-      if(!mesaUrl || !window.confirm('Mesa '+mesaUrl+' · '+totalVisible+'\n¿Enviar la comanda y pagar en efectivo al personal?'))return;
+      if(!mesaUrl)return;
       try {
         const firma=JSON.stringify([cart,totalPedido]);
         const anterior=JSON.parse(sessionStorage.getItem(llave)||'null');
@@ -312,8 +312,8 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     const esMesaPorQR = !!mesaUrl;
     const rutas: Array<{ etiqueta: string; url: string; body: unknown }> = [];
     rutas.push({
-      etiqueta: esMesaPorQR ? '/api/checkout-mesa' : '/api/checkout',
-      url: esMesaPorQR ? '/api/checkout-mesa' : '/api/checkout',
+      etiqueta: esMesaPorQR && !efectivo ? '/api/checkout-mesa' : '/api/checkout',
+      url: esMesaPorQR && !efectivo ? '/api/checkout-mesa' : '/api/checkout',
       body: {
         ...(efectivo?{metodoPago:'efectivo',solicitud}:{}),
         items: articulos,
@@ -399,7 +399,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
           return;
         } catch (error) {
           if (error instanceof DOMException && error.name === 'AbortError') throw error;
-          fallos.push(`${ruta.etiqueta}: ${(error as Error)?.message ?? 'error'}`);
+          fallos.push(efectivo ? 'No pudimos confirmar el envío. Consulta con barra antes de repetir.' : `${ruta.etiqueta}: ${(error as Error)?.message ?? 'error'}`);
         }
       }
 
@@ -412,7 +412,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
       );
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        setEstado('El servidor no ha respondido. Revisa tu conexion e intentalo de nuevo.');
+        setEstado(efectivo ? 'No pudimos confirmar el envío. Consulta con barra antes de repetir.' : 'El servidor no ha respondido. Revisa tu conexion e intentalo de nuevo.');
       } else {
         setEstado(
           fallos.length
@@ -669,16 +669,16 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
               </div>
                 </>
               )}
-              {estado && <p className="cart-status" role="status">{estado}</p>}
             </div>
 
             {/* ---- Pie fijo: el total y el pago siempre a mano ---- */}
             <div className="cart-drawer-foot">
+              {estado && <p role="status" style={{margin:"0 0 8px",color:cargando?"#542c09":"#912417",background:"#fff5da",padding:8,borderRadius:8,fontWeight:600}}>{estado}</p>}
               <button type="button" className="cart-checkout w-full" onClick={()=>void irAlPago()} disabled={cargando || !listo}>
                 {cargando ? 'Procesando…' : mesaUrl ? 'Terminar de pagar' : t('carrito.pagar')}
                 {listo && !cargando && <> · {totalVisible}</>}
               </button>
-              {mesaUrl && <button type="button" className="cart-checkout w-full" style={{background:'#fff5da',color:'#542c09',border:'2px solid #aa731c',marginTop:8}} disabled={!listo||cargando} onClick={()=>void irAlPago(true)}>Pagar en efectivo · {totalVisible}</button>}
+              {mesaUrl && <button type="button" className="cart-checkout w-full" style={{background:'#fff5da',color:'#542c09',border:'2px solid #aa731c',marginTop:8}} disabled={!listo||cargando} onClick={()=>void irAlPago(true)}>{cargando && estado.startsWith('Enviando') ? 'Enviando…' : 'Pagar en efectivo · '+totalVisible}</button>}
               <button type="button" className="cart-clear w-full" onClick={clearCart}>{t('carrito.vaciar')}</button>
             </div>
           </>
