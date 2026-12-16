@@ -103,6 +103,21 @@ function SelectorIdioma({ idioma, cambiarIdioma, principal }: {
 }
 
 function App() {
+  const [ruta] = useLocation();
+  const consulta = useSearch();
+  if (fidelidadPreview()) {
+    if (ruta === '/fidelidad-prueba') {
+      const mesa = new URLSearchParams(consulta).get('mesa') ?? '';
+      return <TarjetaClientePreview mesa={/^[1-9]$/.test(mesa) ? mesa : ''} />;
+    }
+    if (ruta === '/admin/tarjetas') {
+      return <PanelAcceso panel="admin"><TarjetasAdminPreview /></PanelAcceso>;
+    }
+  }
+  return <AppLasMesas />;
+}
+
+function AppLasMesas() {
   const [horarioSemanalVisible, setHorarioSemanalVisible] = useState(false);
   const [horaActual, setHoraActual] = useState(() => new Date());
   const [configuracionHorario, setConfiguracionHorario] = useState<ConfiguracionHorario>(() => HORARIO_PREDETERMINADO);
@@ -476,8 +491,6 @@ function App() {
     return <Login destino={destino} />;
   }
   if (rutaActual === '/camarero') return <Camarero />;
-  if (fidelidadPreview() && rutaActual === '/fidelidad-prueba') return <TarjetaClientePreview mesa={mesaActual} />;
-  if (fidelidadPreview() && rutaActual === '/admin/tarjetas') return <PanelAcceso panel="admin"><TarjetasAdminPreview /></PanelAcceso>;
   if (rutaActual === '/admin/jornada') return <PanelAcceso panel="admin"><JornadaDiaria /></PanelAcceso>;
   if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
   if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
