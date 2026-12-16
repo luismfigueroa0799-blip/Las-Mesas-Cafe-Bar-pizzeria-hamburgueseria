@@ -1,4 +1,5 @@
 import { administrar } from './_servicios.js';
+import { guardarPremiosRuleta, leerPremiosRuleta, validarIdsRuleta } from './_ruleta-configuracion.js';
 // CRUD de grupos de opciones y sus opciones (panel de administración).
 // La tabla de opciones se llama product_options (options es reservada en PG).
 //
@@ -152,6 +153,30 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   }
 
   const metodo = String(req.method ?? 'GET').toUpperCase();
+  if (req.query?.vista === 'ruleta') {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (!['GET', 'POST'].includes(metodo)) return responder(res, { error: 'Método no permitido.' }, 405);
+    // Las pruebas no guardan nada en Neon, aunque el entorno comparta conexión.
+    if (entorno().VERCEL_ENV !== 'production') {
+      return metodo === 'GET'
+        ? responder(res, { simulacion: true })
+        : responder(res, { error: 'En pruebas la selección se guarda solo en este navegador.' }, 403);
+    }
+    try {
+      const pool = await poolDeNeon();
+      if (!pool) return responder(res, { error: 'No hay conexión con la carta.' }, 503);
+      if (metodo === 'GET') return responder(res, { ids: await leerPremiosRuleta(pool) });
+      const ids = validarIdsRuleta((req.body as { ids?: unknown } | undefined)?.ids);
+      if (ids === null) return responder(res, { error: 'Selecciona hasta 100 productos válidos.' }, 400);
+      if (!await guardarPremiosRuleta(pool, ids)) {
+        return responder(res, { error: 'Algún producto ya no está en la carta. Recarga antes de guardar.' }, 409);
+      }
+      return responder(res, { ids });
+    } catch (error) {
+      g.console?.error?.('[admin-opciones] ruleta:', error);
+      return responder(res, { error: 'No se pudo acceder a los premios. Inténtalo otra vez.' }, 503);
+    }
+  }
   if (req.query?.vista === 'servicios' && ['GET','POST'].includes(metodo)) {
     res.setHeader('Cache-Control','private, no-store');
     try {
