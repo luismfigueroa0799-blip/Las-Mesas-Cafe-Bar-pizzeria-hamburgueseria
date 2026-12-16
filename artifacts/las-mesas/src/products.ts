@@ -255,12 +255,12 @@ export function fotoPorNombre(nombre: string): string | null {
   return mapa[nombre.trim().toLowerCase()] ?? null;
 }
 
-export async function getProductos(): Promise<Product[]> {
+export async function getProductos(fallback: boolean = true, signal?: AbortSignal): Promise<Product[]> {
   try {
-    const respuesta = await fetch('/api/productos');
+    const respuesta = await fetch('/api/productos', { cache: 'no-store', signal });
     if (respuesta.ok) {
       const remotos: any[] = await respuesta.json();
-      if (Array.isArray(remotos) && remotos.length) {
+      if (Array.isArray(remotos)) {
         return remotos.map((p) => {
           const presentacion = PRESENTACION[String(p.nombre)];
           // La categoría: la de nuestra carta si el producto está en ella, si
@@ -272,7 +272,7 @@ export async function getProductos(): Promise<Product[]> {
             : undefined;
           const categoriaNombre =
             porId?.name ?? presentacion?.categoria ?? p.categoria ?? CATEGORIA_RESERVA;
-          const precio = presentacion?.precio ?? Number(p.precio);
+          const precio = Number(p.precio);
           const imagenRemota = typeof p.imagen === 'string' ? p.imagen.trim() : '';
           const esFotoRemota = imagenRemota && !/(?:^|\/)logo\.png(?:[?#]|$)/i.test(imagenRemota);
           return {
@@ -299,6 +299,7 @@ export async function getProductos(): Promise<Product[]> {
     /* sin red: usamos el catalogo local */
   }
 
+  if (!fallback) throw new Error('No se pudo actualizar la carta.');
   return PRODUCTS_LOCALES;
 }
 
