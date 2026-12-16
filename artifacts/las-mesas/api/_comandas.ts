@@ -12,29 +12,87 @@ export function estacion(categoria: unknown, nombre: string): 'barra' | 'cocina'
   const simple = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   return /\b(?:cerveza|botellin|cana|tropical|agua|refresco|pepsi|cola|fanta|sprite|aquarius|zumo|tonica|cafe|infusion|te|vino|licor|whisky|ginebra|ron|vodka|mojito|coctel)\b/i.test(simple) ? 'barra' : 'cocina';
 }
+type Linea = { id: string; cantidad: number; optionIds: string[]; nota: string };
+const claveLinea = (l: Linea) => JSON.stringify([l.id,l.optionIds,l.nota]);
 export function lineasValidas(v: unknown) {
   if (!Array.isArray(v) || !v.length || v.length > 35) return null;
-  const items = new Map<string, number>();
+  const items = new Map<string, Linea>();
+  const cantidades = new Map<string,number>();
   for (const row of v) {
     const id = typeof row?.id === 'string' ? row.id.trim() : '';
     const n = row?.cantidad;
-    if (!/^[\w-]{1,60}$/.test(id) || !Number.isInteger(n) || n < 1 || n > 20 || items.has(id)) return null;
-    items.set(id,n);
+    const ids = row?.optionIds ?? [];
+    const nota = row?.nota ?? '';
+    if (!/^[\w-]{1,60}$/.test(id) || !Number.isInteger(n) || n < 1 || n > 20 ||
+        !Array.isArray(ids) || ids.length > 35 || ids.some(o => typeof o !== 'string' || !/^\d{1,15}$/.test(o)) ||
+        new Set(ids).size !== ids.length || typeof nota !== 'string' || nota.length > 140) return null;
+    const l: Linea = {id,cantidad:n,optionIds:[...ids].sort(),nota:nota.trim()};
+    const k=claveLinea(l), total=(cantidades.get(id)??0)+n;
+    if(items.has(k)||total>20)return null;
+    cantidades.set(id,total);items.set(k,l);
   }
   return items;
 }
-export async function insertarComanda(pool: any, device: string, id: string, mesa: number, items: Map<string,number>) {
+
+async function opcionesCatalogo(pool: any, rows: any[]) {
+  const idsGrupo = [...new Set(rows.flatMap(r => Array.isArray(r.grupos) ? r.grupos.map(String) : []))];
+  if (!idsGrupo.length) return new Map<string, any>();
+  const datos = await pool.query(`
+    select g.id::text as grupo,g.name as grupo_nombre,g.type,g.required,g.min_choices,g.max_choices,
+           o.id::text as opcion,o.name as opcion_nombre,o.extra_price,o.available
+    from public.option_groups g left join public.product_options o on o.group_id=g.id
+    where g.id::text=any($1::text[]) order by g.id,o.id
+  `,[idsGrupo]);
+  const grupos=new Map<string,any>();
+  for(const d of datos.rows) {
+    if(!grupos.has(d.grupo)) grupos.set(d.grupo,{id:d.grupo,name:d.grupo_nombre,type:d.type,required:d.required,min:Number(d.min_choices),max:Number(d.max_choices),options:[]});
+    if(d.opcion) grupos.get(d.grupo).options.push({id:d.opcion,name:d.opcion_nombre,extraPrice:Number(d.extra_price),available:d.available===true});
+  }
+  return grupos;
+}
+const gruposProducto = (p:any, grupos:Map<string,any>) =>
+  (Array.isArray(p.grupos)?p.grupos:[]).map((id:unknown)=>grupos.get(String(id))).filter(Boolean);
+
+export async function insertarComanda(pool: any, device: string, id: string, mesa: number, items: Map<string,Linea>) {
   const previo = await pool.query('select device_id, mesa, lineas from public.camarero_comandas where id=$1', [id]);
   const coincide = (r: any) => r?.device_id === device && Number(r.mesa) === mesa && Array.isArray(r.lineas)
-    && r.lineas.length === items.size && r.lineas.every((linea: any) => items.get(linea.id) === linea.cantidad);
+    && r.lineas.length === items.size && new Set(r.lineas.map((l:any)=>claveLinea({id:l.id,cantidad:l.cantidad,optionIds:l.optionIds??[],nota:l.nota??''}))).size===items.size
+    && r.lineas.every((l: any) => items.get(claveLinea({id:l.id,cantidad:l.cantidad,optionIds:l.optionIds??[],nota:l.nota??''}))?.cantidad===l.cantidad);
   if (previo.rows.length) return coincide(previo.rows[0]) ? 'ok' : 'conflicto';
+  const ids=[...new Set([...items.values()].map(l=>l.id))];
   const r = await pool.query(
-    'select id::text as id, name, price, category_id from public.products where id::text=any($1::text[]) and is_available is distinct from false',
-    [Array.from(items.keys())],
+    `select p.id::text as id,p.name,p.price,p.category_id,to_jsonb(p)->'option_group_ids' as grupos
+     from public.products p where p.id::text=any($1::text[]) and p.is_available is distinct from false`,
+    [ids],
   );
-  if (r.rows.length !== items.size) return 'agotado';
-  const lines = r.rows.map((x: any) => ({id: String(x.id), nombre:String(x.name), precioCent:Math.round(Number(x.price)*100), cantidad:items.get(String(x.id))!, estacion:estacion(x.category_id,String(x.name))}));
-  if (lines.some((x: any) => !Number.isSafeInteger(x.precioCent) || x.precioCent < 1 || x.precioCent > 10000000)) return 'agotado';
+  if (r.rows.length !== ids.length) return 'agotado';
+  const catalogo = new Map<string,any>(r.rows.map((p:any)=>[String(p.id),p]));
+  const grupos = await opcionesCatalogo(pool,r.rows);
+  const lines = [];
+  for(const l of items.values()) {
+    const p=catalogo.get(l.id);
+    const precioBase=Math.round(Number(p.price)*100);
+    if(!Number.isSafeInteger(precioBase)||precioBase<1||precioBase>10000000) return 'agotado';
+    const disponibles=gruposProducto(p,grupos);
+    const seleccion=[];
+    for(const g of disponibles){
+      const activas=g.options.filter((o:any)=>o.available);
+      // Igual que la carta: los grupos sin opciones activas no aparecen.
+      if(!activas.length)continue;
+      const elegidas = activas.filter((o:any)=>l.optionIds.includes(o.id));
+      if(elegidas.length>g.max || (g.required&&elegidas.length<Math.max(1,g.min))) return 'opciones';
+      for(const o of elegidas){
+        const extraCent=Math.round(o.extraPrice*100);
+        if(!Number.isSafeInteger(extraCent)||extraCent<0||extraCent>10000000)return 'opciones';
+        seleccion.push({id:o.id,nombre:o.name,extraCent});
+      }
+    }
+    if(seleccion.length!==l.optionIds.length)return 'opciones';
+    const precioCent=precioBase+seleccion.reduce((s,o)=>s+o.extraCent,0);
+    if(precioCent>10000000)return 'opciones';
+    lines.push({id:l.id,nombre:String(p.name),precioCent,cantidad:l.cantidad,estacion:estacion(p.category_id,String(p.name)),
+      ...(l.optionIds.length?{optionIds:l.optionIds,opciones:seleccion}:{}),...(l.nota?{nota:l.nota}:{})});
+  }
   const total = lines.reduce((v: number, x: any) => v + x.precioCent * x.cantidad, 0);
   const c = lines.some((x: any) => x.estacion === 'cocina'), b = lines.some((x: any) => x.estacion === 'barra');
   const agregado = await pool.query(`insert into public.camarero_comandas
@@ -75,9 +133,10 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         return send(200,{pushPublicKey:VAPID_PUBLIC_KEY&&VAPID_PRIVATE_KEY&&VAPID_SUBJECT?VAPID_PUBLIC_KEY:null});
       }
       if(panel==='camarero'&&req.query?.catalogo==='1'){
-        const r=await pool.query(`select id::text as id,name,price,category_id from public.products
-          where is_available is distinct from false and price > 0 order by category_id nulls last,name`);
-        return send(200,{catalogo:r.rows.map((x:any)=>({id:x.id,nombre:x.name,precioCent:Math.round(Number(x.price)*100),estacion:estacion(x.category_id,x.name)}))});
+        const r=await pool.query(`select p.id::text as id,p.name,p.price,p.category_id,to_jsonb(p)->'option_group_ids' as grupos
+          from public.products p where p.is_available is distinct from false and p.price > 0 order by p.category_id nulls last,p.name`);
+        const grupos=await opcionesCatalogo(pool,r.rows);
+        return send(200,{catalogo:r.rows.map((x:any)=>({id:x.id,nombre:x.name,precioCent:Math.round(Number(x.price)*100),estacion:estacion(x.category_id,x.name),optionGroups:gruposProducto(x,grupos)}))});
       }
       const col=panel==='cocina'?'cocina_listo':panel==='barra'?'barra_listo':null;
       const r=await pool.query(`select id,mesa,lineas,total_cent,cocina_listo,barra_listo,servida_en,creada_en from public.camarero_comandas
@@ -88,7 +147,7 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         ${col?'and '+col+' is not null':''} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
       return send(200,{comandas:r.rows.map((row:any)=>({
         ...row,
-        lineas:col ? row.lineas.filter((x:any)=>x.estacion===panel).map(({nombre,cantidad}:any)=>({nombre,cantidad})) : row.lineas,
+        lineas:col ? row.lineas.filter((x:any)=>x.estacion===panel).map(({nombre,cantidad,opciones,nota}:any)=>({nombre,cantidad,...(Array.isArray(opciones)&&opciones.length?{opciones:opciones.map((o:any)=>({nombre:o.nombre}))}:{}),...(nota?{nota}:{})})) : row.lineas,
         total_cent:col?undefined:row.total_cent,
         barra_listo:panel==='cocina'?undefined:row.barra_listo,
         cocina_listo:panel==='barra'?undefined:row.cocina_listo,
@@ -133,7 +192,7 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         catch { console.warn('[comandas] no se pudo entregar el aviso de la nueva comanda'); }
         return send(200,{ok:true});
       }
-      return result==='ok'?send(200,{ok:true}):send(409,{error:result==='agotado'?'Un producto está agotado o cambió. Actualiza la carta antes de enviarlo.':'Ese envío ya está registrado con otros datos.'});
+      return result==='ok'?send(200,{ok:true}):send(409,{error:result==='agotado'?'Un producto está agotado o cambió. Actualiza la carta antes de enviarlo.':result==='opciones'?'Alguna opción ya no está disponible o falta elegir una obligatoria. Actualiza la carta y revisa ese plato.':'Ese envío ya está registrado con otros datos.'});
     }
     if(panel==='camarero'&&b.accion==='servir'){
       const r=await pool.query(`update public.camarero_comandas set servida_en=coalesce(servida_en,now())
