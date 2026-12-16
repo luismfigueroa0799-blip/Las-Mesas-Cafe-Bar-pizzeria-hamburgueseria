@@ -246,6 +246,27 @@ async function gruposConOpciones(): Promise<any[]> {
 
 export default async function handler(req: Req, res: Res): Promise<void> {
   const vista = String(req?.query?.vista ?? '');
+  if (vista === 'revision-carta' && req.method === 'GET') {
+    try {
+      const pool = await poolDeNeon();
+      if (!pool) return responder(res, { error: 'Carta no disponible' }, 503);
+      const { rows } = await pool.query(`
+        select md5(
+          coalesce((select string_agg(id::text || ':' || xmin::text, ',' order by id) from public.products), '') || '|' ||
+          coalesce((select string_agg(id::text || ':' || xmin::text, ',' order by id) from public.option_groups), '') || '|' ||
+          coalesce((select string_agg(id::text || ':' || xmin::text, ',' order by id) from public.product_options), '')
+        ) as revision
+      `);
+      const premios = await leerPremiosRuleta(pool);
+      const bytes = new TextEncoder().encode(rows[0].revision + ':' + JSON.stringify(premios));
+      const digest = new Uint8Array(await g.crypto.subtle.digest('SHA-256', bytes));
+      const revision = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+      res.setHeader('Vercel-CDN-Cache-Control', 'public, s-maxage=1');
+      return responder(res, { revision });
+    } catch {
+      return responder(res, { error: 'No se pudo comprobar la carta' }, 503);
+    }
+  }
   if (vista === 'servicios' && req.method === 'GET') {
     try {
       return responder(res,await publico(await poolDeNeon(), req));
