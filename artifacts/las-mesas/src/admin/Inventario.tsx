@@ -1,7 +1,7 @@
 import Servicios from './Servicios';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, ClipboardList, LayoutDashboard, Package, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
+import { CalendarClock, ClipboardList, LayoutDashboard, Package, Gift, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
 import { Link } from 'wouter';
 import { CATEGORIES, CATEGORIA_RESERVA, PRODUCTS_LOCALES, notificarMenuActualizado } from '@/products';
 import Login, { borrarToken, leerToken } from '@/admin/Login';
@@ -54,6 +54,96 @@ function categoriaDelProducto(producto: ProductoInventario): string {
   return categoriaLocalPorNombre.get(producto.nombre.trim().toLocaleLowerCase('es')) ?? CATEGORIA_RESERVA;
 }
 
+function EditorRuleta({ token, productos }: { token: string; productos: ProductoInventario[] }) {
+  const clavePrueba = 'lm-admin-ruleta-prueba-v1';
+  const [ids, setIds] = useState<string[]>([]);
+  const [auto, setAuto] = useState(false);
+  const [prueba, setPrueba] = useState(false);
+  const [carga, setCarga] = useState(true);
+  const [listo, setListo] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [aviso, setAviso] = useState('');
+  const [error, setError] = useState('');
+  const [buscar, setBuscar] = useState('');
+  const ruta = '/api/admin-opciones?vista=ruleta';
+
+  useEffect(() => {
+    const control = new AbortController();
+    setListo(false);
+    setCarga(true);
+    fetch(ruta, { signal: control.signal, headers: { Authorization: 'Bearer ' + token } })
+      .then(async r => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'No se pudo abrir la configuración.');
+        let elegidos: unknown = d.ids;
+        if (d.simulacion) {
+          try { elegidos = JSON.parse(localStorage.getItem(clavePrueba) || 'null'); } catch { elegidos = null; }
+        }
+        if (control.signal.aborted) return;
+        setPrueba(d.simulacion === true);
+        setIds(Array.isArray(elegidos) ? elegidos.map(String) : []);
+        setAuto(!Array.isArray(elegidos));
+        setListo(true);
+      })
+      .catch(e => { if (!control.signal.aborted) setError(e.message); })
+      .finally(() => { if (!control.signal.aborted) setCarga(false); });
+    return () => control.abort();
+  }, [token]);
+
+  async function guardar() {
+    if (!listo || guardando) return;
+    if (ids.length > 100) { setError('Selecciona como máximo 100 productos.'); return; }
+    setGuardando(true); setError(''); setAviso('');
+    try {
+      if (prueba) {
+        localStorage.setItem(clavePrueba, JSON.stringify(ids));
+      } else {
+        const r = await fetch(ruta, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ ids }) });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'No se guardaron los premios.');
+        setIds(d.ids.map(String));
+      }
+      setAuto(false);
+      setAviso(prueba ? 'Simulación guardada en este navegador. La ruleta real no cambia.' : 'Premios guardados para los nuevos giros.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se guardaron los premios.'); }
+    finally { setGuardando(false); }
+  }
+
+  return <section className="lm-admin-dashboard" aria-labelledby="admin-ruleta-titulo">
+    <h2 id="admin-ruleta-titulo">Ruleta</h2>
+    <p>Selecciona los productos de la carta que quieres regalar. Los agotados no salen en los nuevos giros.</p>
+    {prueba && <p className="admin-ok">Modo prueba. Guardar aquí no cambia la ruleta real.</p>}
+    {carga && <p role="status">Cargando premios…</p>}
+    {error && <p role="alert" className="admin-error">{error}</p>}
+    {aviso && <p role="status" className="admin-ok">{aviso}</p>}
+    {listo && <>
+      {auto && <p>La selección aún es automática. Al guardar, solo se usarán los premios que marques.</p>}
+      <label style={{display:'grid',gap:6}}>Buscar producto
+        <input type="search" value={buscar} onChange={e => setBuscar(e.target.value)} />
+      </label>
+      <p><strong>{ids.length} seleccionados</strong> · Si guardas sin seleccionar ninguno, se pausan los nuevos giros.</p>
+      <fieldset disabled={guardando} style={{display:'grid',gap:6,maxHeight:420,overflow:'auto',border:'1px solid currentColor',borderRadius:8}}>
+        <legend>Productos de la carta</legend>
+        {productos.filter(p => p.nombre.toLocaleLowerCase('es').includes(buscar.trim().toLocaleLowerCase('es'))).map(p => {
+          const id = String(p.id);
+          return <label key={id} style={{display:'flex',gap:8,alignItems:'center',padding:6}}>
+            <input type="checkbox" checked={ids.includes(id)} onChange={e => {
+              const marcado = e.target.checked;
+              setIds(prev => marcado ? [...prev, id] : prev.filter(item => item !== id));
+              setAviso('');
+            }} />
+            {p.nombre} · {precioTexto(p.precio)}{!p.disponible && ' · Agotado'}
+          </label>;
+        })}
+        {!productos.length && <p>No se pudo cargar la carta o está vacía.</p>}
+      </fieldset>
+      <button type="button" className="admin-boton admin-boton-claro" disabled={guardando || !productos.length} onClick={() => void guardar()} style={{marginTop:12}}>
+        {guardando ? 'Guardando…' : 'Guardar premios'}
+      </button>
+    </>}
+  </section>;
+}
+
 const Inventario: React.FC = () => {
   const { tema, alternarTema } = useTheme();
   const [token, setToken] = useState<string>(() => leerToken());
@@ -65,7 +155,7 @@ const Inventario: React.FC = () => {
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState<number | null>(null);
   const [filtro, setFiltro] = useState<'todos' | 'agotados' | 'disponibles'>('todos');
-  const [seccion, setSeccion] = useState<'inicio' | 'disponibilidad' | 'carta' | 'horario'>('inicio');
+  const [seccion, setSeccion] = useState<'inicio' | 'disponibilidad' | 'carta' | 'horario' | 'ruleta'>('inicio');
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [menuCompacto, setMenuCompacto] = useState(false);
   const barraLateral = useRef<HTMLElement>(null);
@@ -111,7 +201,7 @@ const Inventario: React.FC = () => {
     return () => document.removeEventListener('keydown', alPulsar);
   }, [menuAbierto]);
 
-  function irA(seccion: 'inicio' | 'disponibilidad' | 'carta' | 'horario') { setSeleccionados([]); setSeccion(seccion); if (menuAbierto) cerrarMenu(); }
+  function irA(seccion: 'inicio' | 'disponibilidad' | 'carta' | 'horario' | 'ruleta') { setSeleccionados([]); setSeccion(seccion); if (menuAbierto) cerrarMenu(); }
   const [editor, setEditor] = useState<ProductoEditor | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [busquedaDisponibilidad, setBusquedaDisponibilidad] = useState('');
@@ -432,7 +522,7 @@ const Inventario: React.FC = () => {
           <span className="admin-eyebrow">
             <UtensilsCrossed size={16} /> Las Mesas
           </span>
-          <h1>{seccion === 'inicio' ? 'Centro de operaciones' : seccion === 'carta' ? 'Editar carta' : seccion === 'horario' ? 'Horario' : 'Inventario'}</h1>
+          <h1>{seccion === 'inicio' ? 'Centro de operaciones' : seccion === 'carta' ? 'Editar carta' : seccion === 'horario' ? 'Horario' : seccion === 'ruleta' ? 'Ruleta' : 'Inventario'}</h1>
           <p className="admin-sub">
             {productos.length} productos · {agotados} agotados
           </p>
@@ -443,6 +533,7 @@ const Inventario: React.FC = () => {
           <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'inicio' ? 'page' : undefined} onClick={() => irA('inicio')}><LayoutDashboard size={18} /> Inicio</button>
           <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'disponibilidad' ? 'page' : undefined} onClick={() => irA('disponibilidad')}><Package size={18} /> Inventario</button>
           <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'carta' ? 'page' : undefined} onClick={() => irA('carta')}><Pencil size={18} /> Editar carta</button>
+          <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'ruleta' ? 'page' : undefined} onClick={() => irA('ruleta')}><Gift size={18} /> Ruleta</button>
           <button type="button" className="admin-boton admin-boton-claro" aria-current={seccion === 'horario' ? 'page' : undefined} onClick={() => irA('horario')}><CalendarClock size={18} /> Horario</button>
           <button type="button" className="admin-boton admin-boton-claro" onClick={() => setDispositivosAbierto(true)}>
             <ShieldCheck size={16} /> Dispositivos
@@ -539,6 +630,7 @@ const Inventario: React.FC = () => {
         <div className="lm-admin-quick">
           <button onClick={() => irA('disponibilidad')}><Package size={24}/>Inventario</button>
           <button onClick={() => irA('carta')}><Pencil size={24}/>Editar carta</button>
+          <button type="button" onClick={() => irA('ruleta')}><Gift size={24}/>Ruleta</button>
           <Link href="/admin/cocina"><ClipboardList size={24}/>Cocina</Link>
           <Link href="/admin/barra"><FileText size={24}/>Barra</Link>
           <Link href="/admin/reservas"><CalendarClock size={24}/>Reservas</Link>
@@ -681,6 +773,7 @@ const Inventario: React.FC = () => {
         </>
       )}
 
+      {seccion === 'ruleta' && <EditorRuleta token={token} productos={productos} />}
       {seccion === 'inicio' && <Servicios token={token} />}
       {seccion === 'horario' && <div className="lm-admin-schedule"><HorarioAdmin token={token} /></div>}
 
