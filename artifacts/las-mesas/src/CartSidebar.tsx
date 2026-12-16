@@ -6,6 +6,8 @@ import { normalizarTelefono, telefonoValido } from '@/telefono';
 import { extraerUrlStripe } from '@/stripe-url';
 import { useI18n } from '@/I18nContext';
 
+import type { Product } from '@/products';
+
 type TipoEntrega = 'recogida' | 'domicilio' | 'mesa';
 
 // Local: Pintor Antonio Padrón, 59, 35018 Las Mesas Bajas, Las Palmas
@@ -66,10 +68,28 @@ interface CartSidebarProps {
   open: boolean;
   onClose: () => void;
   mesaUrl: string;
+  catalogo: Product[] | null;
   tipoEntrega: Exclude<TipoEntrega, 'mesa'>;
 }
-const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoEntrega }) => {
-  const { cart, removeFromCart, clearCart, total } = useCart();
+const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoEntrega, catalogo }) => {
+  const { cart: guardado, removeFromCart, clearCart, total } = useCart();
+  const { cart, desactualizado } = useMemo(() => {
+    if (!catalogo) return { cart: guardado, desactualizado: guardado.length > 0 };
+    const porId = new Map(catalogo.map(p => [p.id, p]));
+    let hayProblema = false;
+    const items = guardado.map(item => {
+      const actual = porId.get(item.id);
+      if (!actual || actual.disponible === false) { hayProblema = true; return item; }
+      const opciones = item.opciones.map(o => {
+        const grupo = actual.optionGroups?.find(g => g.id === o.groupId);
+        const vigente = grupo?.options.find(op => op.id === o.optionId && op.available);
+        if (!vigente) { hayProblema = true; return o; }
+        return { ...o, optionName: vigente.name, extraPrice: vigente.extraPrice };
+      });
+      return { ...item, name: actual.name, price: actual.price, opciones };
+    });
+    return { cart: items, desactualizado: hayProblema };
+  }, [guardado, catalogo]);
   const { t } = useI18n();
   const [datos, setDatos] = useState<DatosCliente>(vacio);
   const envio=useRef(false);
@@ -209,7 +229,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
   const cpCliente = datos.codigoPostal.trim();
 
-  const subtotal = cart.reduce((suma, item) => suma + (item.isPrize ? 0 : precioANumero(item.price)) * item.quantity, 0);
+  const subtotal = cart.reduce((suma, item) => suma + (item.isPrize ? 0 : precioANumero(item.price) + item.opciones.reduce((n, o) => n + o.extraPrice, 0)) * item.quantity, 0);
   const recargo =
     tipoEntregaActiva === 'domicilio' ? Math.round(subtotal * RECARGO_DOMICILIO * 100) / 100 : 0;
 
@@ -219,7 +239,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
   const totalVisible = totalPendiente ? t('carrito.totalPendiente') : formatearPrecio(totalPedido);
 
   const listo =
-    cart.length > 0 &&
+    cart.length > 0 && !desactualizado &&
     errores.length === 0 &&
     !demasiadoLejos &&
     !pidiendoUbicacion &&
@@ -673,6 +693,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
             {/* ---- Pie fijo: el total y el pago siempre a mano ---- */}
             <div className="cart-drawer-foot">
+              {desactualizado && <p role="status">{catalogo ? 'Un producto o extra ya no está disponible. Quítalo del carrito para continuar.' : 'Comprobando los precios y la disponibilidad de la carta…'}</p>}
               {estado && <p role="status" style={{margin:"0 0 8px",color:cargando?"#542c09":"#912417",background:"#fff5da",padding:8,borderRadius:8,fontWeight:600}}>{estado}</p>}
               <button type="button" className="cart-checkout w-full" onClick={()=>void irAlPago()} disabled={cargando || !listo}>
                 {cargando ? 'Procesando…' : mesaUrl ? 'Terminar de pagar' : t('carrito.pagar')}
