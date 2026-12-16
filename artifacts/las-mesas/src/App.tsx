@@ -12,6 +12,7 @@ import RuletaPremio from '@/RuletaPremio';
 import ProductCard from '@/ProductCard';
 import { CLAVES_DIAS, HORARIO_PREDETERMINADO, fechaCanarias, horarioDeHoy, normalizarHorario, obtenerEstadoHorario, textoTramos, type ConfiguracionHorario } from '@/horarios';
 import Inventario from '@/admin/Inventario';
+import { fidelidadPreview, TarjetaClientePreview, TarjetasAdminPreview } from '@/FidelidadPreview';
 import CelebracionesAdmin from '@/admin/CelebracionesAdmin';
 import ReservasAdmin from '@/admin/ReservasAdmin';
 import GestionOpciones from '@/admin/GestionOpciones';
@@ -475,6 +476,8 @@ function App() {
     return <Login destino={destino} />;
   }
   if (rutaActual === '/camarero') return <Camarero />;
+  if (fidelidadPreview() && rutaActual === '/fidelidad-prueba') return <TarjetaClientePreview mesa={mesaActual} />;
+  if (fidelidadPreview() && rutaActual === '/admin/tarjetas') return <PanelAcceso panel="admin"><TarjetasAdminPreview /></PanelAcceso>;
   if (rutaActual === '/admin/jornada') return <PanelAcceso panel="admin"><JornadaDiaria /></PanelAcceso>;
   if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
   if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
@@ -505,7 +508,7 @@ function App() {
         <div className="shell">
           <div className="menu-heading"><div><p className="eyebrow"><span className="gold-dot" /> {t('carta.titulo')}</p><h2>{t('carta.titulo')}<span>.</span></h2><p className="section-lede">{t('carta.desc')}</p></div><a className="button button-outline" href="/assets/carta-las-mesas.pdf" download="carta-las-mesas.pdf" data-testid="link-download-menu">{t('carta.descargar')} <ArrowDown size={16} /></a></div>
           {mesaActual ? (
-            <p className="menu-order-table">{t('home.order.table')} {mesaActual}</p>
+            <div><p className="menu-order-table">{t('home.order.table')} {mesaActual}</p>{fidelidadPreview() && <a href={'/fidelidad-prueba?mesa=' + mesaActual}>Guardar mi tarjeta de sellos · Preview</a>}</div>
           ) : (
             <fieldset className="menu-order-mode">
               <legend>{t('carrito.tipoEntrega')}</legend>
