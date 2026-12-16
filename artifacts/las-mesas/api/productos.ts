@@ -1,4 +1,5 @@
 import { publico } from './_servicios.js';
+import { leerPremiosRuleta } from './_ruleta-configuracion.js';
 // API de la carta: devuelve los productos.
 //
 // Los productos viven en NEON (la misma base de datos que los pedidos), en la
@@ -321,25 +322,16 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       )`);
       const candidatos = await pool.query(
         `select id, name, price, image_url from public.products
-         where is_available = true and price >= 0 and price <= 2
+         where is_available = true and price >= 0
          order by id`,
       );
       const productosPrecioValido = (candidatos.rows ?? []).map((p: any) => ({
         id: String(p.id), name: String(p.name ?? ''), price: Number(p.price ?? 0), image: fotoUtil(p.image_url),
       })).filter((p: any) => p.name && Number.isFinite(p.price));
-      const categorias = await categoriasPorNombre(productosPrecioValido.map((p: any) => p.name));
+      const soloBaratas = productosPrecioValido.filter((p: any) => p.price <= 2);
+      const categorias = accionRuleta === 'preparar-ruleta' ? await categoriasPorNombre(soloBaratas.map((p: any) => p.name)) : new Map<string, string>();
       const excluirAguaOTe = /\b(?:agua|aguas|té|te|tea|nestea|infusión|infusion)\b/i;
       const bebidasPermitidas = /\b(?:refresco|gaseosa|cola|coca(?:-cola)?|pepsi|fanta|sprite|7\s?up|seven\s?up|tropical|aquarius|schweppes|tónica|tonica|soda|cerveza|cervezas|beer|caña|cana|botellín|botellin|ron|whisky|whiskey|vodka|ginebra|gin|tequila|vino|sangría|sangria|licor|vermut|vermú|aperol|mojito|cocktail|cóctel|coctel|cubata|combinado|chupito|shot|brandy|malib[uú])\b/i;
-      const elegibles = productosPrecioValido.filter((producto: any) => {
-        const categoria = categorias.get(producto.name) ?? '';
-        const texto = `${producto.name} ${categoria}`;
-        if (excluirAguaOTe.test(texto)) return false;
-        return bebidasPermitidas.test(texto);
-      });
-      if (!elegibles.length) {
-        responder(res, { error: 'No hay productos disponibles para la ruleta en este momento.' }, 409);
-        return;
-      }
       const aleatorioMenorQue = (limite: number): number => {
         const maximo = Math.floor(0x100000000 / limite) * limite;
         let valor = 0;
@@ -350,31 +342,45 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         } while (valor >= maximo);
         return valor % limite;
       };
-      // La rueda tiene diez sectores iguales: nueve productos y un único
-      // sector de "Sin premio". Si hay menos de nueve bebidas distintas,
-      // se repiten algunas para que todos los sectores sigan teniendo producto.
-      const mezclados = [...elegibles];
-      for (let i = mezclados.length - 1; i > 0; i -= 1) {
-        const j = aleatorioMenorQue(i + 1);
-        [mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]];
-      }
-      const productosPremio = mezclados.slice(0, 9);
-      while (productosPremio.length < 9) {
-        productosPremio.push(elegibles[aleatorioMenorQue(elegibles.length)]);
-      }
-      const indiceSinPremio = aleatorioMenorQue(10);
-      const coloresPremio = ['#e2b633', '#d35b45', '#31a092'];
-      let indiceProducto = 0;
-      const sectores = Array.from({ length: 10 }, (_, indice) => {
-        if (indice === indiceSinPremio) {
-          return { id: 'sin-premio', name: 'SIN PREMIO', image: null, weight: 0.1, premiable: false, sinPremio: true, color: '#26231d' };
-        }
-        const producto = productosPremio[indiceProducto];
-        const color = coloresPremio[indiceProducto % coloresPremio.length];
-        indiceProducto += 1;
-        return { id: producto.id, name: producto.name, image: producto.image, weight: 0.1, premiable: true, color };
-      });
       if (accionRuleta === 'preparar-ruleta') {
+        const ids = await leerPremiosRuleta(pool);
+        const seleccion = ids === null ? null : new Set(ids);
+        const elegibles = seleccion !== null
+          ? productosPrecioValido.filter((producto: any) => seleccion.has(producto.id))
+          : soloBaratas.filter((producto: any) => {
+          const categoria = categorias.get(producto.name) ?? '';
+          const texto = `${producto.name} ${categoria}`;
+          if (excluirAguaOTe.test(texto)) return false;
+          return bebidasPermitidas.test(texto);
+        });
+        if (!elegibles.length) {
+          responder(res, { error: 'No hay productos disponibles para la ruleta en este momento.' }, 409);
+          return;
+        }
+        // La rueda tiene diez sectores iguales: nueve productos y un único
+        // sector de "Sin premio". Si hay menos de nueve bebidas distintas,
+        // se repiten algunas para que todos los sectores sigan teniendo producto.
+        const mezclados = [...elegibles];
+        for (let i = mezclados.length - 1; i > 0; i -= 1) {
+          const j = aleatorioMenorQue(i + 1);
+          [mezclados[i], mezclados[j]] = [mezclados[j], mezclados[i]];
+        }
+        const productosPremio = mezclados.slice(0, 9);
+        while (productosPremio.length < 9) {
+          productosPremio.push(elegibles[aleatorioMenorQue(elegibles.length)]);
+        }
+        const indiceSinPremio = aleatorioMenorQue(10);
+        const coloresPremio = ['#e2b633', '#d35b45', '#31a092'];
+        let indiceProducto = 0;
+        const sectores = Array.from({ length: 10 }, (_, indice) => {
+          if (indice === indiceSinPremio) {
+            return { id: 'sin-premio', name: 'SIN PREMIO', image: null, weight: 0.1, premiable: false, sinPremio: true, color: '#26231d' };
+          }
+          const producto = productosPremio[indiceProducto];
+          const color = coloresPremio[indiceProducto % coloresPremio.length];
+          indiceProducto += 1;
+          return { id: producto.id, name: producto.name, image: producto.image, weight: 0.1, premiable: true, color };
+        });
         const sessionBytes = new Uint8Array(24);
         crypto.getRandomValues(sessionBytes);
         const sessionId = Array.from(sessionBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -417,7 +423,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         : [];
       const premiosDisponibles = sectoresPremio.map(({ sector, indice }: any) => ({
         indice,
-        producto: elegibles.find((p: any) => Number(p.id) === Number(sector.id)),
+        producto: productosPrecioValido.find((p: any) => p.id === String(sector.id)),
       }));
       const sectoresVacios = Array.isArray(sectoresSesion)
         ? sectoresSesion.map((sector: any, indice: number) => ({ sector, indice })).filter(({ sector }: any) => sector.sinPremio === true)
