@@ -22,7 +22,7 @@ function idCliente(): string {
   return id;
 }
 
-export default function RuletaPremio({ onAbrirCarrito }: { onAbrirCarrito: () => void }) {
+export default function RuletaPremio({ onAbrirCarrito, revisionCarta }: { onAbrirCarrito: () => void; revisionCarta: number }) {
   const { addToCart } = useCart();
   const [abierta, setAbierta] = useState(false);
   const [girando, setGirando] = useState(false);
@@ -62,7 +62,7 @@ export default function RuletaPremio({ onAbrirCarrito }: { onAbrirCarrito: () =>
   useEffect(() => () => { if (temporizador.current) window.clearTimeout(temporizador.current); }, []);
 
   useEffect(() => {
-    if (!abierta) return;
+    if (!abierta || girando || resultado) return;
     let cancelado = false;
     setPreparando(true);
     setError('');
@@ -92,7 +92,7 @@ export default function RuletaPremio({ onAbrirCarrito }: { onAbrirCarrito: () =>
       if (!cancelado) setPreparando(false);
     });
     return () => { cancelado = true; };
-  }, [abierta, reintentoPreparacion]);
+  }, [abierta, reintentoPreparacion, revisionCarta]);
 
   function cerrar() {
     if (girando) return;
