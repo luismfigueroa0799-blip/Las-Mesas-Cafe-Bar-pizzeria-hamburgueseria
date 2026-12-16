@@ -142,8 +142,57 @@ export async function modificarJornada(pool:Pool,fecha:string,b:any,actor:string
   }catch(e){try{await cx.query('rollback');}catch{/* connection failed */}throw e;}
   finally{cx.release();}
 }
+
+export async function leerHistorial(db:DB,q:any){
+  const vista=q?.historial;
+  if(vista!=='facturas'&&vista!=='pedidos'&&vista!=='cobros')throw new JornadaError('Vista no válida.',400);
+  const desde=q?.desde||null, hasta=q?.hasta||null;
+  if((desde!==null&&!fechaValida(desde))||(hasta!==null&&!fechaValida(hasta))||(desde&&hasta&&desde>hasta))
+    throw new JornadaError('Revisa el intervalo de fechas.',400);
+  const pagina=Number(q?.pagina??1);
+  if(!Number.isSafeInteger(pagina)||pagina<1||pagina>10000)throw new JornadaError('Página no válida.',400);
+  const fechaDesde="(($1::date + time '05:00') at time zone 'Atlantic/Canary')";
+  const fechaHasta="((($2::date + 1) + time '05:00') at time zone 'Atlantic/Canary')";
+  const enJornada=(campo:string)=>`($1::date is null or ${campo} >= $1::date) and ($2::date is null or ${campo} <= $2::date)`;
+  const enInstante=(campo:string)=>`($1::date is null or ${campo} >= ${fechaDesde}) and ($2::date is null or ${campo} < ${fechaHasta})`;
+  const codigos=`left join public.pedidos p on p.id::text = x.referencia and x.origen='pedido'
+     left join public.camarero_comandas m on m.id::text = x.referencia and x.origen='camarero'`;
+  const codigo=`coalesce(nullif(p.id_pedido,''),case when m.mesa is not null then 'Mesa '||m.mesa::text end,x.referencia)`;
+  let sql:string;
+  if(vista==='facturas'||vista==='cobros'){
+    const hechos=vista==='facturas';
+    sql=`select x.origen,x.referencia,${codigo} as codigo,x.fecha::text as jornada,
+      ${hechos?'x.registrada_en':'x.cobrado_en'} as instante,x.importe_cent,
+      ${hechos?'x.numero':'f.numero'} as factura,${hechos?'c.metodo':'x.metodo'} as metodo
+      from public.${hechos?'jornada_facturas':'jornada_cobros'} x ${codigos}
+      left join public.${hechos?'jornada_cobros c':'jornada_facturas f'} on
+      ${hechos?'(c.origen,c.referencia)':'(f.origen,f.referencia)'}=(x.origen,x.referencia)
+      where ${enJornada('x.fecha')} order by x.fecha desc,instante desc,x.origen,x.referencia limit $3 offset $4`;
+  } else {
+    sql=`with movimientos as (
+      select 'pedido'::text as origen,p.id::text as referencia,coalesce(nullif(p.id_pedido,''),p.id::text) as codigo,
+        p.fecha as instante,round(p.total::numeric*100)::bigint as importe_cent,p.estado as estado,p.tipo_entrega as tipo
+        from public.pedidos p where ${enInstante('p.fecha')}
+      union all
+      select 'camarero',m.id::text,'Mesa '||m.mesa::text,m.creada_en,m.total_cent,
+        case when m.cancelada_en is not null then 'cancelada' when m.servida_en is not null then 'servida' else 'pendiente' end,
+        'mesa' from public.camarero_comandas m where ${enInstante('m.creada_en')}
+      order by instante desc,origen,referencia limit $3 offset $4
+    ) select x.*,public.fecha_jornada_instante(x.instante)::text as jornada,c.metodo,f.numero as factura
+      from movimientos x left join public.jornada_cobros c using (origen,referencia)
+      left join public.jornada_facturas f using (origen,referencia)
+      order by x.instante desc,x.origen,x.referencia`;
+  }
+  const {rows}=await db.query(sql,[desde,hasta,31,(pagina-1)*30]);
+  return {filas:rows.slice(0,30).map(r=>({...r,importe_cent:Number(r.importe_cent??0)})),hayMas:rows.length>30};
+}
+
 export async function operarJornadas(pool:Pool,req:any,b:any,actor:string,responder:Respuesta){
   try{
+    if(req.query?.historial!==undefined){
+      if(req.method!=='GET'){responder({error:'Método no permitido.'},405);return;}
+      responder(await leerHistorial(pool,req.query));return;
+    }
     if(req.method==='POST'&&b?.accion==='preparar_jornada'){
       const cx=await pool.connect();
       try{

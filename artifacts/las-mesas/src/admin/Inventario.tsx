@@ -545,6 +545,7 @@ const Inventario: React.FC = () => {
             <FileText size={16} /> Barra
           </a>
           <a className="admin-boton admin-boton-claro" href="/admin/jornada"><CalendarClock size={16} /> Cierre del día</a>
+          <a className="admin-boton admin-boton-claro" href="/admin/facturas">Facturas</a>
           <a className="admin-boton admin-boton-claro" href="/admin/comandas"><ClipboardList size={16} /> Comandas de camarero</a>
           <InstalarPanel panel="admin" className="admin-boton admin-boton-claro" />
           <Link className="admin-boton admin-boton-claro" href="/admin/celebraciones">

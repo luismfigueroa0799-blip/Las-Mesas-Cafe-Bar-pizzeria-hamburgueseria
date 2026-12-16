@@ -17,6 +17,7 @@ import ReservasAdmin from '@/admin/ReservasAdmin';
 import GestionOpciones from '@/admin/GestionOpciones';
 import Cocina from '@/admin/Cocina';
 import JornadaDiaria from '@/admin/JornadaDiaria';
+import HistorialFacturas from '@/admin/HistorialFacturas';
 import Camarero, { ComandasPanel } from '@/admin/Camarero';
 import Barra from '@/admin/Barra';
 import Login from '@/admin/Login';
@@ -475,6 +476,7 @@ function App() {
     return <Login destino={destino} />;
   }
   if (rutaActual === '/camarero') return <Camarero />;
+  if (rutaActual === '/admin/facturas') return <PanelAcceso panel="admin"><HistorialFacturas /></PanelAcceso>;
   if (rutaActual === '/admin/jornada') return <PanelAcceso panel="admin"><JornadaDiaria /></PanelAcceso>;
   if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
   if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
