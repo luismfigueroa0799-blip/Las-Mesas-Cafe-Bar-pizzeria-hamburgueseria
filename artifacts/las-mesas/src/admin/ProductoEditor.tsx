@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, Loader2, Trash2, X } from 'lucide-react';
 import { CATEGORIES } from '@/products';
+import './producto-opciones-editor.css';
 
 /**
  * Formulario de edicion de un producto de la carta (tabla products de
@@ -36,6 +37,7 @@ interface Props {
 
 /** Lado máximo de la imagen que se sube (se reduce en el navegador). */
 const LADO_MAXIMO = 1600;
+const normalizarGrupo = (value: string) => value.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** Peso de la imagen ya reducida. */
 const CALIDAD = 0.88;
 
@@ -92,6 +94,8 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
   const [fotoSubida, setFotoSubida] = useState(false);
   const [previa, setPrevia] = useState<string>('');
   const [confirmarBorrado, setConfirmarBorrado] = useState(false);
+  const [buscarGrupos, setBuscarGrupos] = useState(false);
+  const [busquedaGrupo, setBusquedaGrupo] = useState('');
   const inputFichero = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -100,6 +104,8 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
     setFotoSubida(false);
     setError('');
     setConfirmarBorrado(false);
+    setBuscarGrupos(false);
+    setBusquedaGrupo('');
   }, [producto]);
 
   // Cerrar con la tecla Escape
@@ -116,13 +122,18 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
     setError('');
   }
 
+  const idsAsignados = [...new Set((datos.option_group_ids ?? []).map(String))];
+  const gruposPorId = new Map((gruposDisponibles ?? []).map(g => [String(g.id), g]));
+  const consultaGrupo = normalizarGrupo(busquedaGrupo);
+  const candidatos = buscarGrupos && consultaGrupo.length >= 2
+    ? (gruposDisponibles ?? []).filter(g => !idsAsignados.includes(String(g.id)) &&
+        consultaGrupo.split(/\s+/).every(termino => normalizarGrupo(g.name).includes(termino)))
+    : [];
   function actualizarListaGrupo(id: string, marcado: boolean) {
-    setDatos((previo) => ({
-      ...previo,
-      option_group_ids: marcado
-        ? [...(previo.option_group_ids ?? []), id]
-        : (previo.option_group_ids ?? []).filter((x) => x !== id),
-    }));
+    setDatos(previo => {
+      const actuales = (previo.option_group_ids ?? []).map(String);
+      return { ...previo, option_group_ids: marcado ? [...new Set([...actuales, id])] : actuales.filter(x => x !== id) };
+    });
   }
 
   /** Elegir imagen del dispositivo, reducirla y subirla al almacen. */
@@ -346,27 +357,47 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
 
           {error && <p className="admin-error">{error}</p>}
 
-          <div className="admin-opciones-seccion">
-            <div className="admin-opciones-titulo">
+          <section className="editor-grupos" aria-label="Opciones del producto">
+            <div className="editor-grupos-cabecera">
               <strong>Opciones del producto</strong>
-              <a href="/admin/opciones" className="admin-boton admin-boton-claro">Gestionar grupos</a>
+              {(gruposDisponibles ?? []).length > 0 && (
+                <button type="button" className="admin-boton admin-boton-claro"
+                  aria-expanded={buscarGrupos} onClick={() => { setBuscarGrupos(!buscarGrupos); setBusquedaGrupo(''); }}>
+                  {buscarGrupos ? 'Cerrar búsqueda' : '+ Añadir grupo'}
+                </button>
+              )}
             </div>
-            {(gruposDisponibles ?? []).length === 0 ? (
-              <p className="admin-hint">No hay grupos de opciones. Crea uno desde «Gestionar grupos».</p>
-            ) : (
-              gruposDisponibles!.map((g) => (
-                <label key={g.id} className="admin-opcion-grupo">
-                  <input
-                    type="checkbox"
-                    checked={(datos.option_group_ids ?? []).includes(String(g.id))}
-                    onChange={(e) => actualizarListaGrupo(String(g.id), e.target.checked)}
-                  />
-                  <span>{g.name}</span>
-                  <small>{g.type} · máx. {g.max}</small>
-                </label>
-              ))
+            {idsAsignados.length === 0 ? <p>Este producto no tiene opciones asignadas.</p> : (
+              <ul className="editor-grupos-lista">
+                {idsAsignados.map(id => {
+                  const g = gruposPorId.get(id);
+                  return <li key={id}><span>{g?.name ?? ('Grupo ' + id)}</span>
+                    <button type="button" aria-label={'Quitar ' + (g?.name ?? ('grupo ' + id))}
+                      onClick={() => actualizarListaGrupo(id, false)}>Quitar</button>
+                  </li>;
+                })}
+              </ul>
             )}
-          </div>
+            {buscarGrupos && <div className="editor-grupos-busqueda">
+              <label>Buscar grupo de opciones
+                <input type="search" value={busquedaGrupo} placeholder="Escribe el nombre del grupo"
+                  onChange={e => setBusquedaGrupo(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
+              </label>
+              {consultaGrupo.length < 2 ? <p>Escribe al menos 2 letras para buscar.</p> :
+                candidatos.length === 0 ? <p>No hay grupos disponibles que coincidan.</p> :
+                <ul className="editor-grupos-lista">
+                  {candidatos.slice(0,8).map(g => <li key={g.id}>
+                    <span>{g.name}</span>
+                    <button type="button" aria-label={'Añadir ' + g.name}
+                      onClick={() => actualizarListaGrupo(String(g.id), true)}>Añadir</button>
+                  </li>)}
+                </ul>}
+              {candidatos.length > 8 && <p>Escribe un nombre más concreto para ver menos resultados.</p>}
+            </div>}
+            {((gruposDisponibles ?? []).length === 0 || buscarGrupos) &&
+              <a href="/admin/opciones" className="editor-grupos-link">Gestionar grupos</a>}
+          </section>
           <footer className="admin-modal-pie">
             {!esNuevo && (
               <button

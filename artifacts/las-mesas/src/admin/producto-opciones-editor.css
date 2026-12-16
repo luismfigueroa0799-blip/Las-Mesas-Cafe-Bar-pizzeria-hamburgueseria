@@ -1,0 +1,9 @@
+.editor-grupos{margin:12px 0;padding:14px;border:1px solid #e4d8c5;border-radius:12px;background:#fffaf2;color:#33281c;min-width:0}
+.editor-grupos-cabecera{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.editor-grupos p{margin:5px 0;color:#655949;font-size:.88rem}
+.editor-grupos-lista{list-style:none;padding:0;margin:6px 0}
+.editor-grupos-lista li{padding:5px 0;border-bottom:1px solid #ebdfcd;display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
+.editor-grupos-lista button{flex:none;min-height:44px;background:white;color:#5e3b1a;border:1px solid #c9ab7f;border-radius:7px;padding:4px 11px;font:inherit}
+.editor-grupos-busqueda{margin:8px 0}.editor-grupos-busqueda label{display:grid;gap:4px}
+.editor-grupos-busqueda input{width:100%;min-height:44px;background:#fff;color:#33281c;border:1px solid #c9ab7f;border-radius:7px;padding:7px;font:inherit}
+.editor-grupos-link{color:#673c1f;text-decoration:underline;font-size:.9rem}
