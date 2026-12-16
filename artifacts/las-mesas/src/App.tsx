@@ -120,6 +120,8 @@ function App() {
   }, []);
   const [activeSlug, setActiveSlug] = useState(CATEGORIES[0].slug);
   const [productos, setProductos] = useState<Product[]>([]);
+  const [cartaConfirmada, setCartaConfirmada] = useState(false);
+  const [revisionVista, setRevisionVista] = useState(0);
   const [categorias, setCategorias] = useState<Category[]>(CATEGORIES);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [reservationStatus, setReservationStatus] = useState('');
@@ -228,31 +230,71 @@ function App() {
     : productosActivos;
   useEffect(() => { setProductosVisibles(12); }, [activeSlug, busquedaCarta]);
 
-  // Cargar la carta desde la API (lee Neon: ids, precios y disponibilidad).
   useEffect(() => {
+    if (location.startsWith('/admin') || location === '/camarero' || location === '/login') return;
     let vigente = true;
-    const cargar = async () => {
-      const todos = await getProductos();
-      if (!vigente) return;
-      setProductos(todos);
-    };
-    void cargar();
-    // Si desde el panel de inventario se marca un producto como agotado, la
-    // carta se refresca sola en esta pestaña.
-    const pararEscucha = alCambiarMenu(() => void cargar());
-
-    // La carta se refresca sola cada minuto: asi un cliente que tiene la
-    // carta abierta ve al instante que un producto se ha agotado, este en el
-    // movil que sea. (Tambien se refresca al instante si el panel de
-    // inventario esta abierto en este mismo navegador.)
-    const refresco = window.setInterval(() => void cargar(), 60000);
-
+    let enCurso = false;
+    let revision: string | null = null;
+    let ultimaCarga = 0;
+    let refrescar = true;
+    const control = new AbortController();
+    async function comprobar(forzar = false) {
+      refrescar ||= forzar;
+      if (enCurso || !vigente || document.hidden || !navigator.onLine) return;
+      enCurso = true;
+      const inmediata = refrescar;
+      refrescar = false;
+      try {
+        let version: string | null = null;
+        const consulta = new AbortController();
+        const abortar = () => consulta.abort();
+        control.signal.addEventListener('abort', abortar, { once: true });
+        const limite = window.setTimeout(abortar, 1800);
+        try {
+          const r = await fetch('/api/productos?vista=revision-carta', { signal: consulta.signal });
+          if (r.ok) {
+            const dato = await r.json();
+            if (typeof dato.revision === 'string') version = dato.revision;
+          }
+        } catch { /* La revisión no sustituye al catálogo. */ }
+        finally {
+          window.clearTimeout(limite);
+          control.signal.removeEventListener('abort', abortar);
+        }
+        if (!vigente) return;
+        const cargar = inmediata || (version !== null && version !== revision) || (!version && Date.now() - ultimaCarga >= 30_000);
+        if (!cargar) return;
+        ultimaCarga = Date.now();
+        const todos = await getProductos(false, control.signal);
+        if (!vigente) return;
+        revision = version;
+        setProductos(todos);
+        setCartaConfirmada(true);
+        setRevisionVista(n => n + 1);
+      } catch {
+        revision = null;
+        if (vigente) setCartaConfirmada(false);
+      } finally {
+        enCurso = false;
+      }
+    }
+    const alVolver = () => { if (!document.hidden) void comprobar(true); };
+    void comprobar(true);
+    const pararEscucha = alCambiarMenu(alVolver);
+    const reloj = window.setInterval(() => void comprobar(), 1500);
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', alVolver);
+    window.addEventListener('online', alVolver);
     return () => {
       vigente = false;
+      control.abort();
       pararEscucha();
-      window.clearInterval(refresco);
+      window.clearInterval(reloj);
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('focus', alVolver);
+      window.removeEventListener('online', alVolver);
     };
-  }, []);
+  }, [location.startsWith('/admin') || location === '/camarero' || location === '/login']);
 
   // Categorias derivadas del catalogo de productos.
   useEffect(() => {
@@ -928,9 +970,9 @@ function App() {
           {cartCount > 0 && <span aria-hidden="true">{cartCount}</span>}
         </button>
       )}
-      <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
+      <CartSidebar catalogo={cartaConfirmada ? productos : null} open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
         tipoEntrega={tipoEntrega} />
-      <RuletaPremio onAbrirCarrito={() => setCartOpen(true)} />
+      <RuletaPremio revisionCarta={revisionVista} onAbrirCarrito={() => setCartOpen(true)} />
       </>}
       <AvisoCookies />
     </>
