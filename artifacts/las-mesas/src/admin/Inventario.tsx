@@ -1,4 +1,5 @@
 import Servicios from './Servicios';
+import { fidelidadPreview } from '@/FidelidadPreview';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ClipboardList, LayoutDashboard, Package, Gift, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
@@ -631,6 +632,7 @@ const Inventario: React.FC = () => {
           <button onClick={() => irA('disponibilidad')}><Package size={24}/>Inventario</button>
           <button onClick={() => irA('carta')}><Pencil size={24}/>Editar carta</button>
           <button type="button" onClick={() => irA('ruleta')}><Gift size={24}/>Ruleta</button>
+          {fidelidadPreview() && <Link href="/admin/tarjetas"><Gift size={24}/>Tarjetas de sellos</Link>}
           <Link href="/admin/cocina"><ClipboardList size={24}/>Cocina</Link>
           <Link href="/admin/barra"><FileText size={24}/>Barra</Link>
           <Link href="/admin/reservas"><CalendarClock size={24}/>Reservas</Link>
