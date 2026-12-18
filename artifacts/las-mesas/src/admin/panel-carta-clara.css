@@ -54,3 +54,51 @@
 @media (max-width:980px){.lm-carta-dividida{grid-template-columns:1fr}.lm-carta-columna .admin-lista{max-height:42vh}.lm-carta-columna .admin-barra-carta{grid-template-columns:1fr 1fr}.lm-carta-columna .admin-barra-carta button{grid-column:1/-1}}
 @media (max-width:560px){.lm-hoy-tarjetas{gap:6px}.lm-hoy-tarjeta{padding:8px;border-radius:10px}.lm-hoy-tarjeta span,.lm-hoy-tarjeta small,.lm-hoy-estacion span{font-size:.73rem}.lm-hoy-estacion{padding:10px}.lm-carta-columna .admin-barra-carta,.lm-carta-ficha-arriba{grid-template-columns:1fr}.lm-editor-carta .admin-imagen-previa{aspect-ratio:16/8}.lm-carta-columna .admin-item{gap:5px}}
 .lm-carta-mini{border:1px solid #e5d7c1;border-radius:12px;padding:12px;background:#fffbf2;color:#382c20}.lm-carta-mini summary{cursor:pointer;font-weight:700;color:#845619}.lm-carta-mini>div{display:flex;gap:12px;padding-top:10px;overflow-wrap:anywhere}.lm-carta-mini img{width:80px;height:68px;object-fit:cover;border-radius:7px;flex:none}.lm-carta-mini p{margin:5px 0;color:#675848}
+/* El tema de este panel tiene prioridad sobre los colores globales del TPV. */
+html body .admin.lm-admin-workspace.lm-carta-clara {
+  --lm-bg:#faf4e9; --lm-card:#fffdf6; --lm-ink:#382c20; --lm-muted:#6a5845;
+  --lm-line:#e5d6bd; --lm-nav:#fff9ed; --lm-gold:#e9d1a6;
+  background:#faf4e9 !important; color:#382c20 !important;
+}
+html body .admin.lm-admin-workspace.lm-carta-clara .admin-head { background:#faf4e9 !important; border:0; }
+html body .admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom) {
+  background:#fff9ed !important; color:#382c20 !important; border-color:#e5d6bd !important;
+}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-nav { border-right:1px solid #e5d6bd !important; }
+html body .admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom) :is(button,a) {
+  color:#382c20 !important; background:transparent !important; border-color:transparent !important;
+  box-shadow:none !important; border-radius:12px; text-decoration:none;
+}
+html body .admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom) :is(button,a):hover { background:#f6ead3 !important; filter:none; }
+html body .admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom) [aria-current="page"] {
+  background:#edd8b3 !important; color:#644115 !important; font-weight:800;
+}
+html body .admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom,.lm-admin-quick) svg {color:#85591f !important}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-nav-label {color:#725a3f !important}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-quick > :is(button,a) {
+  color:#382c20 !important; background:#fffdf6 !important; border:1px solid #e5d6bd !important;
+  border-radius:15px; min-height:80px; gap:9px; padding:14px; box-shadow:none;
+}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-quick > :is(button,a):hover {background:#f7ecd7 !important}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-hoy-cabecera h2,
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-carta-titulo h2 {
+  color:#382c20 !important; font:500 clamp(2.2rem,4.2vw,3.8rem)/1.08 Georgia,serif;
+}
+html body .admin.lm-admin-workspace.lm-carta-clara :is(.lm-hoy-dispositivos h3,.lm-carta-columna h3,.lm-editor-carta .admin-modal-cabecera h2) {color:#382c20 !important}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-hoy-tarjeta strong { color:#382c20 !important; }
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-hoy-tarjeta small,
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-panel-kicker { color:#80541b !important; }
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-content .admin-boton {
+  background:#8b5a21 !important; color:#fff9ef !important; border-color:#8b5a21 !important;
+  border-radius:10px; text-transform:none; letter-spacing:normal;
+}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-content .admin-boton-claro {background:#f2e3c9 !important;color:#694213 !important;border-color:#e4cfaf !important}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-content .admin-boton-peligro {background:#fae8e5 !important;color:#852d3b !important;border-color:#ebc7c2 !important}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-content .admin-pestana { background:#fffdf6 !important;color:#594734 !important; }
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-admin-content .admin-pestana-activa {background:#edd8b3 !important;color:#644115 !important}
+html body .admin.lm-admin-workspace.lm-carta-clara :is(.lm-editar-carta,.lm-editor-carta) :is(input:not([type=checkbox]),textarea,select) {
+  background:#fffdf8 !important;color:#382c20 !important;border-color:#dfceb2 !important
+}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-carta-columna .admin-lista .admin-item {background:#fffaf0 !important;border-color:#e5d6bd !important;box-shadow:none !important}
+html body .admin.lm-admin-workspace.lm-carta-clara .lm-carta-columna .admin-lista .admin-item[data-seleccionado=true] {background:#f2e2c5 !important;border-color:#d4ad71 !important}
+.lm-carta-clara .lm-edicion-panel {display:inline-flex;align-items:center;padding:5px 10px;border-radius:20px;background:#f1e0c3;color:#704914!important;font-weight:750;font-size:.73rem;line-height:1.35;white-space:nowrap}

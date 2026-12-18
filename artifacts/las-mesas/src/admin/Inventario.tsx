@@ -525,6 +525,7 @@ const Inventario: React.FC = () => {
             <UtensilsCrossed size={16} /> Las Mesas
           </span>
           <h1>{seccion === 'inicio' ? 'Centro de operaciones' : seccion === 'carta' ? 'Editar carta' : seccion === 'horario' ? 'Horario' : seccion === 'ruleta' ? 'Ruleta' : 'Inventario'}</h1>
+          <span className="lm-edicion-panel">Administración · crema y dorado</span>
           <p className="admin-sub">
             {productos.length} productos · {agotados} agotados
           </p>
