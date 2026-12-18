@@ -99,21 +99,3 @@ function datosPdf(ticket: DatosTicketBarra): string {
 export function ticketTermicoPdf(ticket: DatosTicketBarra): Blob {
   return new Blob([datosPdf(ticket)], { type: 'application/pdf' });
 }
-
-/** Hand the receipt to the installed Epson app, not an external server or PDF viewer. */
-export function enlaceImpresionEpson(ticket: DatosTicketBarra): string | null {
-  const params = [
-    ['ver', '1'],
-    ['data-type', 'pdf'],
-    ['data', btoa(datosPdf(ticket))],
-    ['fit-to-width', 'yes'],
-    ['paper-width', '80'],
-    ['printable-width', '72'],
-    ['cut', 'feed'],
-    ['drawer-open', 'no'],
-    ['error-dialog', 'yes'],
-  ];
-  const consulta = params.map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
-  if (consulta.length > 190_000) return null;
-  return 'tmprintassistant://tmprintassistant.epson.com/print?' + consulta;
-}

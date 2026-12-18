@@ -254,16 +254,28 @@ html.dark .barra-page .barra-live.sin-conexion { color: #ffb6ad !important; }
 .barra-ticket-hoja td small{display:block;margin:2px 0}.barra-ticket-total{display:flex;justify-content:space-between;font-size:1.13em;margin:10px 0}
 .barra-ticket-ayuda{margin:0 0 12px;color:#625342;font:600 .79rem/1.35 system-ui,sans-serif}
 @media print{
-  @page BarraRollo{size:80mm 160mm;margin:3mm}
+  @page BarraRollo{size:auto;margin:0}
   body:has(> .barra-ticket-impresion)>:not(.barra-ticket-impresion){display:none!important}
   body:has(> .barra-ticket-impresion){padding:0!important;margin:0!important;min-height:0!important;background:white!important}
   .barra-factura-overlay.barra-ticket-impresion{position:static!important;padding:0!important;width:auto!important;inset:auto!important}
   .barra-ticket-impresion .barra-factura-dialog{width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:white!important}
   .barra-ticket-impresion.formato-rollo{page:BarraRollo}
-  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja{width:72mm;max-width:100%;margin:0;padding:0;font-size:10pt;color:#000}
+  /* Use the whole page selected by Android. A fixed 72 mm block on an A4
+     page gets shrunk a second time when the printer fits the page to the roll. */
+  .barra-ticket-impresion.formato-rollo .barra-factura-dialog{container-type:inline-size}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja{
+    width:100%;max-width:none;margin:0;padding:3mm 4% 22mm;color:#000;
+    font-size:clamp(10pt,4.7cqw,28pt);padding-top:max(3mm,3cqw);padding-bottom:max(22mm,27cqw)
+  }
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja header img{width:2.5em;height:2.5em}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja header p,
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja footer p{margin:.2em 0}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja table{margin:.5em 0 0}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja :is(th,td){padding:.23em 0}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-total{margin:.5em 0}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja footer{break-inside:avoid}
+
   .barra-ticket-impresion.formato-a4 .barra-ticket-hoja{width:100%;max-width:180mm;margin:0 auto;padding:8mm 4mm}
   .barra-ticket-hoja tr,.barra-ticket-hoja header{break-inside:avoid}
   .barra-ticket-impresion .barra-ticket-hoja{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
-.barra-factura-acciones a.principal{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 12px;border:1px solid #788957;border-radius:8px;color:#fff;background:#788957;font:750 .73rem system-ui,sans-serif;text-decoration:none}
-.barra-factura-acciones a.principal:focus-visible{outline:2px solid #382e24;outline-offset:3px}
