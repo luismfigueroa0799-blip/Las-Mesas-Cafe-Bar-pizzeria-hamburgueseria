@@ -149,8 +149,19 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         and (to_jsonb(camarero_comandas)->>'cancelada_en') is null
         ${panel==='camarero'?'and device_id=$1':''}
         ${filtroEstacion} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
+      let cobros:Set<string>|null=null;
+      if(panel!=='camarero'&&r.rows.length){
+        try {
+          const schema=await pool.query("select to_regclass('public.jornada_cobros') as tabla");
+          if(schema.rows[0]?.tabla){
+            const registrados=await pool.query("select referencia from public.jornada_cobros where origen='camarero' and referencia=any($1::text[])",[r.rows.map((row:any)=>String(row.id))]);
+            cobros=new Set(registrados.rows.map((row:any)=>String(row.referencia)));
+          }
+        } catch { console.warn('[comandas] estado de cobro no disponible'); }
+      }
       return send(200,{comandas:r.rows.map((row:any)=>({
         ...row,
+        cobrada:cobros?.has(String(row.id)),
         lineas:col ? row.lineas.filter((x:any)=>x.estacion===panel).map(({nombre,cantidad,opciones,nota}:any)=>({nombre,cantidad,...(Array.isArray(opciones)&&opciones.length?{opciones:opciones.map((o:any)=>({nombre:o.nombre}))}:{}),...(nota?{nota}:{})})) : row.lineas,
         // La cola sigue separada por estación. Solo Barra recibe un documento completo al finalizar.
         solo_ticket:panel==='barra'&&row.barra_listo===null,

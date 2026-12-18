@@ -12,7 +12,7 @@ type Panel = 'camarero' | 'barra' | 'cocina' | 'admin';
 type Articulo = {id:string; nombre:string; estacion:'barra'|'cocina'; precioCent:number; categoriaId?:number|null; optionGroups?:OptionGroup[]};
 type ItemTomado = Articulo & {clave:string;cantidad:number;opciones:CartOpcion[];nota:string};
 type DetalleComanda = {opciones?:{nombre:string}[];nota?:string};
-type Comanda = {id:string; mesa:number; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; solo_ticket?:boolean; ticket_barra?:{ totalCent:number; lineas:{nombre:string;cantidad:number;precioCent?:number;opciones:string[];nota?:string}[] }; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
+type Comanda = {id:string; mesa:number; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; solo_ticket?:boolean; cobrada?:boolean; ticket_barra?:{ totalCent:number; lineas:{nombre:string;cantidad:number;precioCent?:number;opciones:string[];nota?:string}[] }; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
 const normalizarCarta=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const categoriaDe=(p:Articulo)=>{
   const id=Number(p.categoriaId);
@@ -71,7 +71,8 @@ function Ronda({row,panel,onAction,busy,onTicket}: {row:Comanda;panel:Panel;onAc
   const esEstacion=panel==='cocina'||panel==='barra';
   return <article className="cm-ronda">
     <strong>{mesaLabel(row.mesa)} · {fecha.format(new Date(row.creada_en))} {(esEstacion||panel==='admin')&&<span className="cm-origen">Camarero</span>}</strong>
-    <p>{row.servida_en?'Servida':esEstacion?(propia||row.solo_ticket?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
+    <p>{row.servida_en?(row.cobrada===true?'Finalizada':'Servida'):esEstacion?(propia||row.solo_ticket?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
+    {(esEstacion||panel==='admin')&&<p><strong>{row.cobrada===true?'Cobrado':row.cobrada===false?'Pendiente de cobro en Caja':'Cobro sin verificar'}</strong></p>}
     <ul>{row.lineas.map((x,i)=><li key={i}><span>{x.cantidad} × {x.nombre}</span>{!!x.opciones?.length&&<div><small>{x.opciones.map(o=>o.nombre).join(' · ')}</small></div>}{x.nota&&<div><small>Nota: {x.nota}</small></div>}</li>)}</ul>
     {panel==='camarero'&&!row.servida_en&&<div aria-live="polite">
       {row.cocina_listo===true&&<strong>Recoge la comida en Cocina. </strong>}
@@ -134,7 +135,7 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>No hay comandas de camarero en esta jornada.</p>:
       <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} onTicket={r=>{
         const datos=r.ticket_barra;if(!datos)return;
-        setTicketBarra({referencia:r.id.slice(0,8).toUpperCase(),momento:fecha.format(new Date(r.creada_en)),servicio:mesaLabel(r.mesa),origen:'Camarero',total:Number.isSafeInteger(datos.totalCent)?datos.totalCent/100:null,pago:'Comanda: no registra el cobro',lineas:datos.lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad,precio:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent/100:null,subtotal:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent*l.cantidad/100:null,opciones:l.opciones,nota:l.nota}))});
+        setTicketBarra({referencia:r.id.slice(0,8).toUpperCase(),momento:fecha.format(new Date(r.creada_en)),servicio:mesaLabel(r.mesa),origen:'Camarero',total:Number.isSafeInteger(datos.totalCent)?datos.totalCent/100:null,pago:r.cobrada===true?'Cobrado':r.cobrada===false?'Pendiente de cobro en Caja':'Cobro sin verificar',lineas:datos.lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad,precio:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent/100:null,subtotal:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent*l.cantidad/100:null,opciones:l.opciones,nota:l.nota}))});
       }} />)}</div>}
   </section>{ticketBarra&&<TicketBarra ticket={ticketBarra} cerrar={()=>setTicketBarra(null)} />}</div>;
 }
