@@ -160,6 +160,21 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const vistaReservas = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
   const usuario = await usuarioDeSolicitud(req, res);
   let rol = rolDeUsuario(usuario);
+  if (req.query?.vista === 'panel-resumen') {
+    if (rol !== 'admin') { responder(res, {error:'Acceso exclusivo de Administración.'}, usuario ? 403 : 401); return; }
+    if (metodo !== 'GET') { responder(res, {error:'Método no permitido.'}, 405); return; }
+    const pool = await poolDeNeon();
+    if (!pool) { responder(res, {error:'Neon no está disponible.'}, 503); return; }
+    const [r,d] = await Promise.allSettled([
+      pool.query(`select count(*)::int as total from public.solicitudes_reserva
+        where fecha = (now() at time zone 'Atlantic/Canary')::date and estado is distinct from 'cancelada'`),
+      pool.query(`select panel, count(*)::int as vinculados, max(last_seen)::text as ultima
+        from public.staff_panel_devices where panel in ('barra','cocina') and revoked_at is null group by panel`),
+    ]);
+    responder(res, { reservas: r.status === 'fulfilled' ? Number(r.value.rows[0]?.total ?? 0) : null,
+      dispositivos: d.status === 'fulfilled' ? d.value.rows : null });
+    return;
+  }
   if(req.query?.vista==='jornada'){
     if(rol!=='admin'){responder(res,{error:'Acceso exclusivo de Administración.'},usuario?403:401);return;}
     const pool=await poolDeNeon();

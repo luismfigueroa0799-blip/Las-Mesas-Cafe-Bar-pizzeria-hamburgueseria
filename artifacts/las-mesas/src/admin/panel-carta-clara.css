@@ -1,0 +1,56 @@
+.admin.admin.lm-admin-workspace.lm-carta-clara{--lm-carta-papel:#fffdf7;--lm-carta-crema:#f8f2e7;--lm-carta-linea:#e5d7c1;--lm-carta-texto:#382c20;--lm-carta-muted:#675848;--lm-carta-dorado:#845619;background:var(--lm-carta-crema);color:var(--lm-carta-texto);color-scheme:light}
+.lm-carta-clara .admin-head,.lm-carta-clara .admin-logo{color:var(--lm-carta-texto)}
+.admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom){background:#fffaef;color:var(--lm-carta-texto);border-color:var(--lm-carta-linea);box-shadow:0 6px 21px #5c452016}
+.admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom) :is(button,a,span),.lm-carta-clara .admin-theme-toggle{color:var(--lm-carta-texto)}
+.admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom) [aria-current="page"]{color:#684313!important;background:#f1e4ca}
+.admin.lm-admin-workspace.lm-carta-clara .lm-admin-nav [aria-current="page"] svg{color:#845619}
+.admin.lm-admin-workspace.lm-carta-clara :is(.lm-admin-nav,.lm-admin-bottom)[data-resaltado="visible"]::before{background:#f1e4ca;box-shadow:none}
+.lm-carta-clara .admin-logo :is(h1,.admin-eyebrow,.admin-sub),.lm-carta-clara .lm-admin-nav-label{color:var(--lm-carta-texto)}
+.lm-carta-clara .lm-admin-nav-label{letter-spacing:.08em;font-size:.73rem}
+.lm-carta-clara :is(.lm-hoy,.lm-editar-carta,.lm-editor-carta, .lm-admin-stats,.admin-pestanas){color:var(--lm-carta-texto)}
+.lm-carta-clara :is(.lm-editar-carta,.lm-editor-carta) :is(input:not([type=checkbox]),textarea,select){background:#fffdfa;color:var(--lm-carta-texto);border:1px solid var(--lm-carta-linea);border-radius:8px}
+.lm-carta-clara :is(.lm-hoy,.lm-editar-carta,.lm-editor-carta) .admin-boton{background:#895b22;color:white;border:1px solid #895b22;min-height:42px}
+.lm-carta-clara :is(.lm-hoy,.lm-editar-carta,.lm-editor-carta) .admin-boton-claro{background:#f2e5cc;color:#684313;border-color:#e4d3b5}
+.lm-carta-clara :is(.lm-hoy,.lm-editar-carta,.lm-editor-carta) .admin-boton-peligro{background:#fae8e5;color:#882b38;border-color:#ebc7c2}
+.lm-carta-clara .lm-hoy{margin-bottom:20px}
+.lm-hoy-cabecera,.lm-hoy-dispositivos,.lm-carta-titulo{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.lm-hoy-cabecera h2,.lm-hoy-dispositivos h3,.lm-carta-titulo h2,.lm-carta-columna h3,.lm-editor-carta .admin-modal-cabecera h2{color:#382c20;font:500 clamp(1.35rem,2.4vw,2rem)/1.1 Georgia,serif;margin:3px 0 7px}
+.lm-hoy-cabecera h2,.lm-carta-titulo h2{font-size:clamp(2rem,4vw,3.55rem)}
+.lm-hoy-cabecera p,.lm-carta-titulo p{color:#675848;margin:5px 0}
+.lm-panel-kicker{color:#845619!important;font-size:.73rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.lm-hoy-tarjetas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:17px 0 24px}
+.lm-hoy-tarjeta,.lm-hoy-estacion,.lm-hoy-gestion a{display:block;background:#fffdf7;color:#382c20;border:1px solid #e5d7c1;border-radius:16px;padding:17px;text-decoration:none}
+.lm-hoy-tarjeta:hover,.lm-hoy-estacion:hover,.lm-hoy-gestion a:hover{border-color:#a47b46;text-decoration:none}
+.lm-hoy-tarjeta span{display:block;font-weight:700;font-size:.84rem}.lm-hoy-tarjeta strong{display:block;font-size:clamp(1.1rem,3vw,2.2rem);margin:7px 0;overflow-wrap:anywhere}
+.lm-hoy-tarjeta small{color:#7d521d;font-weight:700}
+.lm-hoy-pendiente{background:#fff3dc}.lm-hoy-cobrado{background:#f1f5e9}
+.lm-hoy-estaciones{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 20px}
+.lm-hoy-estacion,.lm-hoy-gestion a{display:flex;align-items:center;gap:10px}
+.lm-hoy-estacion svg,.lm-hoy-gestion svg{color:#845619;flex:none}
+.lm-hoy-estacion span{display:block;margin-top:3px;font-size:.83rem;color:#675848}
+.lm-hoy-gestion{display:flex;gap:9px;flex-wrap:wrap}
+.lm-editar-carta .lm-carta-titulo{margin:0 0 15px}
+.lm-carta-dividida{display:grid;grid-template-columns:minmax(235px,34%) minmax(0,1fr);gap:14px;align-items:start}
+.lm-carta-columna,.lm-carta-vacia,.lm-editor-carta{min-width:0;background:#fffdf7;border:1px solid #e5d7c1;border-radius:17px;padding:15px}
+.lm-carta-columna .admin-barra-carta{display:grid;gap:8px;margin:12px 0}
+.lm-carta-columna .admin-barra-carta>*{width:100%;min-width:0}
+.lm-carta-columna .admin-lista{display:grid;gap:7px;max-height:62vh;overflow:auto;overscroll-behavior:contain}
+.lm-carta-columna .admin-item{background:#fffaf0;border:1px solid #e5d7c1;border-radius:11px;padding:9px;gap:7px;color:#382c20}
+.lm-carta-columna .admin-item[data-seleccionado=true]{background:#f3e5c9;border-color:#cfad77}
+.lm-carta-columna .admin-item-info p{display:none}
+.lm-carta-columna .admin-item-img{width:42px;height:42px;flex:none;object-fit:cover}
+.lm-carta-columna .admin-editar{padding:5px;min-height:38px!important}
+.lm-carta-columna .admin-item-info{min-width:0;overflow-wrap:anywhere}
+.lm-editor-carta .admin-modal-cabecera{background:transparent;padding:0 0 12px;color:#382c20}
+.lm-editor-carta .admin-modal-cuerpo{display:grid;gap:12px;overflow:visible;max-height:none;padding:0;color:#382c20}
+.lm-editor-carta :is(.admin-field,.admin-modal-pie,.editor-grupos,.admin-pista,.admin-check){color:#382c20}
+.lm-editor-carta .admin-modal-pie{background:transparent;border-top:1px solid #e5d7c1;padding:13px 0 0}
+.lm-editor-carta .admin-imagen-previa{margin:0;width:100%;max-width:none;aspect-ratio:4/3;min-height:0}
+.lm-editor-carta .admin-imagen-previa img{width:100%;height:100%;object-fit:cover;border-radius:10px}
+.lm-editor-carta .editor-grupos{background:#fcf5e7;border-color:#e5d7c1}
+.lm-carta-ficha-arriba{display:grid;grid-template-columns:minmax(130px,38%) minmax(0,1fr);gap:14px;align-items:start}
+.lm-carta-ficha-datos{display:grid;gap:10px}
+.lm-carta-vacia p{color:#675848;margin:0}
+@media (max-width:980px){.lm-carta-dividida{grid-template-columns:1fr}.lm-carta-columna .admin-lista{max-height:42vh}.lm-carta-columna .admin-barra-carta{grid-template-columns:1fr 1fr}.lm-carta-columna .admin-barra-carta button{grid-column:1/-1}}
+@media (max-width:560px){.lm-hoy-tarjetas{gap:6px}.lm-hoy-tarjeta{padding:8px;border-radius:10px}.lm-hoy-tarjeta span,.lm-hoy-tarjeta small,.lm-hoy-estacion span{font-size:.73rem}.lm-hoy-estacion{padding:10px}.lm-carta-columna .admin-barra-carta,.lm-carta-ficha-arriba{grid-template-columns:1fr}.lm-editor-carta .admin-imagen-previa{aspect-ratio:16/8}.lm-carta-columna .admin-item{gap:5px}}
+.lm-carta-mini{border:1px solid #e5d7c1;border-radius:12px;padding:12px;background:#fffbf2;color:#382c20}.lm-carta-mini summary{cursor:pointer;font-weight:700;color:#845619}.lm-carta-mini>div{display:flex;gap:12px;padding-top:10px;overflow-wrap:anywhere}.lm-carta-mini img{width:80px;height:68px;object-fit:cover;border-radius:7px;flex:none}.lm-carta-mini p{margin:5px 0;color:#675848}

@@ -7,6 +7,8 @@ import { CATEGORIES, CATEGORIA_RESERVA, PRODUCTS_LOCALES, notificarMenuActualiza
 import Login, { borrarToken, leerToken } from '@/admin/Login';
 import ProductoEditorForm, { type ProductoEditor } from '@/admin/ProductoEditor';
 import './admin-motion.css';
+import './panel-carta-clara.css';
+import ResumenCartaInicio from './ResumenCartaInicio';
 import HorarioAdmin from '@/admin/HorarioAdmin';
 import DispositivosAutorizados from '@/admin/DispositivosAutorizados';
 import { supabaseNavegador } from '@/lib/supabase';
@@ -445,7 +447,7 @@ const Inventario: React.FC = () => {
     if (!r.ok) {
       throw new Error(respuesta?.error ?? 'No se pudo guardar el producto');
     }
-    setEditor(null);
+    setEditor(actual => actual === editor ? null : actual);
     setAviso(
       respuesta?.creado
         ? `Producto "${respuesta?.producto?.name}" creado.`
@@ -472,7 +474,7 @@ const Inventario: React.FC = () => {
     if (!r.ok) {
       throw new Error(respuesta?.error ?? 'No se pudo borrar el producto');
     }
-    setEditor(null);
+    setEditor(actual => actual === editor ? null : actual);
     setAviso('Producto borrado.');
     await cargar(token);
     notificarMenuActualizado();
@@ -511,7 +513,7 @@ const Inventario: React.FC = () => {
   }
 
   return (
-    <div className={`admin lm-admin-workspace ${menuCompacto ? 'lm-admin-compact' : ''}`}>
+    <div className={`admin lm-admin-workspace lm-carta-clara ${menuCompacto ? 'lm-admin-compact' : ''}`}>
       <header className="admin-head">
         <button type="button" className="lm-admin-menu-toggle" aria-label={menuAbierto ? 'Cerrar navegación' : 'Abrir navegación'} aria-expanded={menuAbierto} aria-controls="admin-menu" onClick={(evento) => {
           activadorMenu.current = evento.currentTarget;
@@ -592,11 +594,11 @@ const Inventario: React.FC = () => {
       {menuAbierto && <div className="lm-admin-velo" aria-hidden="true" onClick={cerrarMenu} />}
 
       <div className="lm-admin-content">
-      <div className="lm-admin-stats" aria-label="Resumen de inventario">
+      {seccion === 'disponibilidad' && <div className="lm-admin-stats" aria-label="Resumen de inventario">
         <div><span>Productos</span><strong>{cargando ? '…' : productos.length}</strong></div>
         <div><span>Disponibles</span><strong className="lm-stock-ok">{cargando ? '…' : productos.length - agotados}</strong></div>
         <div><span>Agotados</span><strong className="lm-stock-out">{cargando ? '…' : agotados}</strong></div>
-      </div>
+      </div>}
       {error && <p className="admin-error">{error}</p>}
       {aviso && <p className="admin-ok">{aviso}</p>}
       <DispositivosAutorizados abierto={dispositivosAbierto} cerrar={() => setDispositivosAbierto(false)} />
@@ -627,6 +629,7 @@ const Inventario: React.FC = () => {
         </button>
       </div>}
       {seccion === 'inicio' && <section className="lm-admin-dashboard">
+        <ResumenCartaInicio token={token} onDispositivos={() => setDispositivosAbierto(true)} />
         <h2>Accesos rápidos</h2>
         <div className="lm-admin-quick">
           <button onClick={() => irA('disponibilidad')}><Package size={24}/>Inventario</button>
@@ -709,7 +712,9 @@ const Inventario: React.FC = () => {
       )}
 
       {seccion === 'carta' && (
-        <>
+        <section className="lm-editar-carta" aria-labelledby="lm-editar-carta-titulo">
+          <div className="lm-carta-titulo"><div><p className="lm-panel-kicker">Negocio · Carta e inventario</p><h2 id="lm-editar-carta-titulo">Editar carta</h2><p>Actualiza lo que verá el cliente cuando guardes.</p></div></div>
+          <div className="lm-carta-dividida"><aside className="lm-carta-columna" aria-label="Productos de la carta"><h3>Productos</h3>
           <div className="admin-barra-carta">
             <input
               className="admin-buscar"
@@ -735,7 +740,7 @@ const Inventario: React.FC = () => {
 
           <ul className="admin-lista">
             {productosCarta.map((producto) => (
-              <li key={producto.id} className="admin-item">
+              <li key={producto.id} className="admin-item" data-seleccionado={editor?.id === producto.id}>
                 <label className="admin-item-select"><input type="checkbox" checked={seleccionados.includes(producto.id)} onChange={() => alternarSeleccion(producto.id)} aria-label={`Seleccionar ${producto.nombre}`} /><span /></label>
                 {producto.imagen ? (
                   <img className="admin-item-img" src={producto.imagen} alt="" loading="lazy" />
@@ -771,23 +776,25 @@ const Inventario: React.FC = () => {
               <li className="admin-vacio">No hay productos que mostrar.</li>
             )}
           </ul>
-        </>
+          </aside>
+          <div>{editor ? <ProductoEditorForm
+            key={editor.id ?? 'nuevo'}
+            incrustado
+            producto={editor}
+            token={token}
+            gruposDisponibles={gruposDisponibles}
+            onGuardar={guardarProducto}
+            onBorrar={borrarProducto}
+            onCerrar={() => setEditor(null)}
+          /> : <div className="lm-carta-vacia"><h3>Ficha del producto</h3><p>Selecciona un producto para editar su foto, precio, disponibilidad y opciones.</p></div>}</div>
+          </div>
+        </section>
       )}
 
       {seccion === 'ruleta' && <EditorRuleta token={token} productos={productos} />}
       {seccion === 'inicio' && <Servicios token={token} />}
       {seccion === 'horario' && <div className="lm-admin-schedule"><HorarioAdmin token={token} /></div>}
 
-      {editor && (
-        <ProductoEditorForm
-          producto={editor}
-          token={token}
-          gruposDisponibles={gruposDisponibles}
-          onGuardar={(datos) => guardarProducto(datos)}
-          onBorrar={(id) => borrarProducto(id)}
-          onCerrar={() => setEditor(null)}
-        />
-      )}
       </div>
       <nav ref={barraInferior} className="lm-admin-bottom" aria-label="Navegación rápida">
         <button aria-current={seccion === 'inicio' ? 'page' : undefined} onClick={() => irA('inicio')}><LayoutDashboard size={20}/>Inicio</button>

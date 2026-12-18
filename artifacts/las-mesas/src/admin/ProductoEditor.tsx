@@ -28,6 +28,7 @@ export interface ProductoEditor {
 
 interface Props {
   producto: ProductoEditor | null;
+  incrustado?: boolean;
   token: string;
   gruposDisponibles?: Array<{ id: string; name: string; type: string; max: number }>;
   onGuardar: (datos: ProductoEditor) => Promise<void>;
@@ -85,7 +86,7 @@ async function reducirImagen(fichero: File): Promise<string> {
   }
 }
 
-const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponibles, onGuardar, onBorrar, onCerrar }) => {
+const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponibles, onGuardar, onBorrar, onCerrar, incrustado = false }) => {
   const [datos, setDatos] = useState<ProductoEditor>(producto ?? vacio());
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -110,12 +111,13 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
 
   // Cerrar con la tecla Escape
   useEffect(() => {
+    if (incrustado) return;
     const alPulsar = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCerrar();
     };
     window.addEventListener('keydown', alPulsar);
     return () => window.removeEventListener('keydown', alPulsar);
-  }, [onCerrar]);
+  }, [onCerrar, incrustado]);
 
   function cambiar(campo: keyof ProductoEditor, valor: string | number | boolean | null) {
     setDatos((previo) => ({ ...previo, [campo]: valor }));
@@ -211,82 +213,23 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
 
   const esNuevo = datos.id === null;
 
-  return (
-    <div className="admin-modal-fondo" onClick={onCerrar} role="presentation">
+  const ficha = (
       <div
-        className="admin-modal"
+        className={incrustado ? 'lm-editor-carta' : 'admin-modal'}
         onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
+        role={incrustado ? 'region' : 'dialog'}
+        aria-modal={incrustado ? undefined : true}
         aria-label={esNuevo ? 'Nuevo producto' : 'Editar producto'}
       >
         <header className="admin-modal-cabecera">
-          <h2>{esNuevo ? 'Nuevo producto' : 'Editar producto'}</h2>
+          <h2>{esNuevo ? 'Nuevo producto' : incrustado ? 'Ficha del producto' : 'Editar producto'}</h2>
           <button type="button" className="cart-close" onClick={onCerrar} aria-label="Cerrar">
             <X size={20} />
           </button>
         </header>
 
         <form className="admin-modal-cuerpo" onSubmit={guardar}>
-          <label className="admin-field">
-            <span>Nombre *</span>
-            <input
-              type="text"
-              value={datos.nombre}
-              onChange={(e) => cambiar('nombre', e.target.value)}
-              placeholder="La suprema"
-              required
-              autoFocus
-              data-testid="input-producto-nombre"
-            />
-          </label>
-
-          <label className="admin-field">
-            <span>Descripción</span>
-            <textarea
-              value={datos.descripcion}
-              onChange={(e) => cambiar('descripcion', e.target.value)}
-              placeholder="Queso, huevo, bacon, tomate natural..."
-              rows={3}
-              data-testid="input-producto-descripcion"
-            />
-          </label>
-
-          <div className="admin-dos-campos">
-            <label className="admin-field">
-              <span>Precio (€) *</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                value={String(datos.precio)}
-                onChange={(e) => cambiar('precio', Number(e.target.value))}
-                placeholder="6.50"
-                required
-                data-testid="input-producto-precio"
-              />
-            </label>
-
-            <label className="admin-field">
-              <span>Categoría</span>
-              <select
-                value={datos.categoria_id === null ? '' : String(datos.categoria_id)}
-                onChange={(e) =>
-                  cambiar('categoria_id', e.target.value === '' ? null : Number(e.target.value))
-                }
-                data-testid="select-producto-categoria"
-              >
-                <option value="">— Sin categoría —</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c.id ?? c.slug} value={c.id ?? ''}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
+          <div className={incrustado ? 'lm-carta-ficha-arriba' : undefined}>
           {/* ---- Imagen: del dispositivo (galeria o camara) ---- */}
           <div className="admin-field">
             <span>Imagen</span>
@@ -346,6 +289,70 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
             </div>
           </div>
 
+          <div className={incrustado ? 'lm-carta-ficha-datos' : undefined}>
+          <label className="admin-field">
+            <span>Nombre *</span>
+            <input
+              type="text"
+              value={datos.nombre}
+              onChange={(e) => cambiar('nombre', e.target.value)}
+              placeholder="La suprema"
+              required
+              autoFocus
+              data-testid="input-producto-nombre"
+            />
+          </label>
+
+          <div className="admin-dos-campos">
+            <label className="admin-field">
+              <span>Precio (€) *</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={String(datos.precio)}
+                onChange={(e) => cambiar('precio', Number(e.target.value))}
+                placeholder="6.50"
+                required
+                data-testid="input-producto-precio"
+              />
+            </label>
+
+            <label className="admin-field">
+              <span>Categoría</span>
+              <select
+                value={datos.categoria_id === null ? '' : String(datos.categoria_id)}
+                onChange={(e) =>
+                  cambiar('categoria_id', e.target.value === '' ? null : Number(e.target.value))
+                }
+                data-testid="select-producto-categoria"
+              >
+                <option value="">— Sin categoría —</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c.id ?? c.slug} value={c.id ?? ''}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+
+          </div>
+          </div>
+          <label className="admin-field">
+            <span>Descripción</span>
+            <textarea
+              value={datos.descripcion}
+              onChange={(e) => cambiar('descripcion', e.target.value)}
+              placeholder="Queso, huevo, bacon, tomate natural..."
+              rows={3}
+              data-testid="input-producto-descripcion"
+            />
+          </label>
+
+
           <label className="admin-check">
             <input
               type="checkbox"
@@ -398,6 +405,7 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
             {((gruposDisponibles ?? []).length === 0 || buscarGrupos) &&
               <a href="/admin/opciones" className="editor-grupos-link">Gestionar grupos</a>}
           </section>
+          {incrustado && <details className="lm-carta-mini"><summary>Vista previa del producto</summary><div>{previa && <img src={previa} alt="" />}<span><strong>{datos.nombre || 'Nombre del producto'}</strong><br />{new Intl.NumberFormat('es-ES', {style:'currency',currency:'EUR'}).format(datos.precio)}{!datos.disponible && ' · Agotado'}{datos.descripcion && <p>{datos.descripcion}</p>}</span></div></details>}
           <footer className="admin-modal-pie">
             {!esNuevo && (
               <button
@@ -442,8 +450,8 @@ const ProductoEditorForm: React.FC<Props> = ({ producto, token, gruposDisponible
           </footer>
         </form>
       </div>
-    </div>
   );
+  return incrustado ? ficha : <div className="admin-modal-fondo" onClick={onCerrar} role="presentation">{ficha}</div>;
 };
 
 export default ProductoEditorForm;
