@@ -91,6 +91,10 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     return { cart: items, desactualizado: hayProblema };
   }, [guardado, catalogo]);
   const { t } = useI18n();
+  const soloPremio = cart.some(item => item.isPrize === true) && !cart.some(item =>
+    item.isPrize !== true && item.quantity > 0 &&
+    Math.round((precioANumero(item.price) + item.opciones.reduce((n, o) => n + o.extraPrice, 0)) * 100) > 0);
+  const requiereCompra = t('carrito.premioRequiereCompra');
   const [datos, setDatos] = useState<DatosCliente>(vacio);
   const envio=useRef(false);
   const [recibo,setRecibo]=useState('');
@@ -198,7 +202,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
   // Pedir la ubicación automáticamente al abrir el carrito si es a domicilio.
   useEffect(() => {
-    if (!open || tipoEntregaActiva !== 'domicilio' || distanciaCalculada !== null) return;
+    if (!open || soloPremio || tipoEntregaActiva !== 'domicilio' || distanciaCalculada !== null) return;
     if (!navigator.geolocation) {
       setUbicacionError('Tu navegador no permite obtener la ubicación.');
       return;
@@ -217,7 +221,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  }, [open, tipoEntregaActiva, distanciaCalculada]);
+  }, [open, soloPremio, tipoEntregaActiva, distanciaCalculada]);
 
   const distanciaNum = distanciaCalculada ?? 0;
   const distanciaValida = distanciaCalculada !== null && distanciaNum > 0;
@@ -239,7 +243,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
   const totalVisible = totalPendiente ? t('carrito.totalPendiente') : formatearPrecio(totalPedido);
 
   const listo =
-    cart.length > 0 && !desactualizado &&
+    cart.length > 0 && !soloPremio && !desactualizado &&
     errores.length === 0 &&
     !demasiadoLejos &&
     !pidiendoUbicacion &&
@@ -261,6 +265,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     // Esta web es autonoma: no comparte backend con la app de hamburgueseria.
   async function irAlPago(efectivo=false) {
     if (!cart.length) return;
+    if (soloPremio) { setEstado(requiereCompra); return; }
     if (!listo) {
       // Se listan los campos concretos que faltan para que se sepa qué corregir.
       setEstado(
@@ -499,7 +504,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
                 <span>{t('carrito.subtotal')}</span>
                 <strong>{formatearPrecio(subtotal)}</strong>
               </div>
-              {tipoEntregaActiva === 'domicilio' && (
+              {!soloPremio && tipoEntregaActiva === 'domicilio' && (
                 <>
                   <div className="cart-total" style={{ fontWeight: 'normal', fontSize: '0.9em' }}>
                     <span>{t('carrito.recargo').replace('{subtotal}', formatearPrecio(subtotal))}</span>
@@ -513,10 +518,10 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
               )}
               <div className="cart-total">
                 <span>{t('carrito.total')}</span>
-                <strong>{totalVisible}</strong>
+                <strong>{soloPremio ? formatearPrecio(0) : totalVisible}</strong>
               </div>
 
-              {!mesaUrl && (
+              {!soloPremio && !mesaUrl && (
                 <>
                   {/* ---- Datos de entrega ---- */}
                   <div className="cart-form">
@@ -693,6 +698,13 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
             {/* ---- Pie fijo: el total y el pago siempre a mano ---- */}
             <div className="cart-drawer-foot">
+              {soloPremio ? (
+                <>
+                  <p role="status">{requiereCompra}</p>
+                  <button type="button" className="cart-checkout w-full" onClick={onClose}>{t('carrito.seguirComprando')}</button>
+                </>
+              ) : (
+                <>
               {desactualizado && <p role="status">{catalogo ? 'Un producto o extra ya no está disponible. Quítalo del carrito para continuar.' : 'Comprobando los precios y la disponibilidad de la carta…'}</p>}
               {estado && <p role="status" style={{margin:"0 0 8px",color:cargando?"#542c09":"#912417",background:"#fff5da",padding:8,borderRadius:8,fontWeight:600}}>{estado}</p>}
               <button type="button" className="cart-checkout w-full" onClick={()=>void irAlPago()} disabled={cargando || !listo}>
@@ -700,6 +712,8 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
                 {listo && !cargando && <> · {totalVisible}</>}
               </button>
               {mesaUrl && <button type="button" className="cart-checkout w-full" style={{background:'#fff5da',color:'#542c09',border:'2px solid #aa731c',marginTop:8}} disabled={!listo||cargando} onClick={()=>void irAlPago(true)}>{cargando && estado.startsWith('Enviando') ? 'Enviando…' : 'Pagar en efectivo · '+totalVisible}</button>}
+                </>
+              )}
               <button type="button" className="cart-clear w-full" onClick={clearCart}>{t('carrito.vaciar')}</button>
             </div>
           </>

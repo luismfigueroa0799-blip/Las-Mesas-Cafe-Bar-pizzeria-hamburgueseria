@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Gift, LoaderCircle, X } from 'lucide-react';
 import { useCart } from '@/CartContext';
+import { useI18n } from '@/I18nContext';
 import { formatearPrecio } from '@/precio';
 import { EVENTO_CONSENTIMIENTO, leerConsentimiento } from '@/privacidad-consentimiento';
 
@@ -24,6 +25,7 @@ function idCliente(): string {
 
 export default function RuletaPremio({ onAbrirCarrito, revisionCarta }: { onAbrirCarrito: () => void; revisionCarta: number }) {
   const { addToCart } = useCart();
+  const { t } = useI18n();
   const [abierta, setAbierta] = useState(false);
   const [girando, setGirando] = useState(false);
   const [preparando, setPreparando] = useState(false);
@@ -180,7 +182,7 @@ export default function RuletaPremio({ onAbrirCarrito, revisionCarta }: { onAbri
         <button className="ruleta-cerrar" type="button" onClick={cerrar} aria-label="Cerrar ruleta" disabled={girando}><X size={20} /></button>
         <span className="ruleta-eyebrow"><Gift size={16} /> Un regalo para ti</span>
         <h2 id="ruleta-titulo">¡Gira y gana!</h2>
-        <p className="ruleta-intro">Prueba suerte con refrescos y tragos de nuestra carta.</p>
+        <p className="ruleta-intro">Prueba suerte con refrescos y tragos de nuestra carta. {t('carrito.premioRequiereCompra')}</p>
         <div className="ruleta-rueda-wrap">
           <span className="ruleta-puntero" aria-hidden="true" />
           <div className="ruleta-rueda" style={{ background: colores, transform: `rotate(${rotacion}deg)` }}>
@@ -193,7 +195,7 @@ export default function RuletaPremio({ onAbrirCarrito, revisionCarta }: { onAbri
           </div>
         </div>
         {resultado === 'ganador' && premio ? (
-          <div className="ruleta-ganador" role="status">🎉 ¡Has ganado {premio.name}! Ya está en tu carrito gratis.</div>
+          <div className="ruleta-ganador" role="status">🎉 {t('ruleta.premioConCompra').replace('{premio}', premio.name)}</div>
         ) : resultado === 'sin-premio' ? (
           <div className="ruleta-ganador" role="status">{mensajeResultado}</div>
         ) : (

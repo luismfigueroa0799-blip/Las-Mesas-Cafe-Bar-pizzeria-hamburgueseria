@@ -713,6 +713,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
 
+  const errorPremioSinCompra='Añade al carrito al menos un producto de pago para usar el premio.';
+  if(Array.isArray(body.items)&&body.items.length>0&&body.items.every(item=>item?.isPrize===true)){
+    return responder(res,{error:errorPremioSinCompra},400);
+  }
   const efectivo=body.metodoPago==='efectivo';
   if(efectivo && (body.tipoEntrega!=='mesa'||!/^[1-9]$/.test(String(body.mesa))||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.solicitud||''))){
     return responder(res,{error:'El efectivo solo se admite desde una mesa.'},400);
@@ -1044,7 +1048,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
   if (premios.length && !lineas.some((linea) => !linea.premio_ruleta && linea.subtotal > 0)) {
-    responder(res, { error: 'Añade al carrito al menos un producto de pago para usar el premio.' }, 400);
+    responder(res, { error: errorPremioSinCompra }, 400);
     return;
   }
   if(efectivo){
