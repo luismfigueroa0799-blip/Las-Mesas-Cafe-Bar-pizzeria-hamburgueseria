@@ -31,7 +31,7 @@ function partir(s: string, limite: number): string[] {
 }
 
 /** One PDF page with a real 80 mm MediaBox, not an A4 document cropped by the printer. */
-export function ticketTermicoPdf(ticket: DatosTicketBarra): Blob {
+function datosPdf(ticket: DatosTicketBarra): string {
   let y = 16;
   const ops: ((alto: number) => string)[] = [];
   const escribir = (s: string, tam: number, x: number, negrita = false) => {
@@ -92,5 +92,30 @@ export function ticketTermicoPdf(ticket: DatosTicketBarra): Blob {
   const xref = pdf.length;
   pdf += 'xref\n0 ' + (objetos.length + 1) + '\n0000000000 65535 f \n' + posiciones.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('') +
     'trailer\n<< /Size ' + (objetos.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
-  return new Blob([pdf], { type: 'application/pdf' });
+  return pdf;
+}
+
+/** The archive and the Epson job use exactly the same bytes. */
+export function ticketTermicoPdf(ticket: DatosTicketBarra): Blob {
+  return new Blob([datosPdf(ticket)], { type: 'application/pdf' });
+}
+
+/** Hand the receipt to the installed Epson app, not an external server or PDF viewer. */
+export function enlaceImpresionEpson(ticket: DatosTicketBarra, regreso: string): string | null {
+  const params = [
+    ['ver', '1'],
+    ['data-type', 'pdf'],
+    ['data', btoa(datosPdf(ticket))],
+    ['fit-to-width', 'yes'],
+    ['paper-width', '80'],
+    ['printable-width', '72'],
+    ['cut', 'feed'],
+    ['drawer-open', 'no'],
+    ['error-dialog', 'yes'],
+    ['success', regreso],
+  ];
+  const consulta = params.map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+  if (consulta.length > 190_000) return null;
+  return 'intent://tmprintassistant.epson.com/print?' + consulta +
+    '#Intent;scheme=tmprintassistant;package=com.epson.tmassistant;end';
 }
