@@ -55,6 +55,7 @@ function categoriaDelProducto(producto: ProductoInventario): string {
 }
 
 function EditorRuleta({ token, productos }: { token: string; productos: ProductoInventario[] }) {
+  const maxPremios = 9;
   const clavePrueba = 'lm-admin-ruleta-prueba-v1';
   const [ids, setIds] = useState<string[]>([]);
   const [auto, setAuto] = useState(false);
@@ -92,7 +93,7 @@ function EditorRuleta({ token, productos }: { token: string; productos: Producto
 
   async function guardar() {
     if (!listo || guardando) return;
-    if (ids.length > 100) { setError('Selecciona como máximo 100 productos.'); return; }
+    if (ids.length > maxPremios) { setError(`Selecciona como máximo ${maxPremios} productos.`); return; }
     setGuardando(true); setError(''); setAviso('');
     try {
       if (prueba) {
@@ -121,15 +122,16 @@ function EditorRuleta({ token, productos }: { token: string; productos: Producto
       <label style={{display:'grid',gap:6}}>Buscar producto
         <input type="search" value={buscar} onChange={e => setBuscar(e.target.value)} />
       </label>
-      <p><strong>{ids.length} seleccionados</strong> · Si guardas sin seleccionar ninguno, se pausan los nuevos giros.</p>
+      <p><strong>{ids.length} de {maxPremios} seleccionados</strong> · Si guardas sin seleccionar ninguno, se pausan los nuevos giros.</p>
+      {ids.length > maxPremios && <p role="status">Tu selección anterior tiene más de nueve productos. Quita los que no quieras antes de guardar.</p>}
       <fieldset disabled={guardando} style={{display:'grid',gap:6,maxHeight:420,overflow:'auto',border:'1px solid currentColor',borderRadius:8}}>
         <legend>Productos de la carta</legend>
         {productos.filter(p => p.nombre.toLocaleLowerCase('es').includes(buscar.trim().toLocaleLowerCase('es'))).map(p => {
           const id = String(p.id);
           return <label key={id} style={{display:'flex',gap:8,alignItems:'center',padding:6}}>
-            <input type="checkbox" checked={ids.includes(id)} onChange={e => {
+            <input type="checkbox" checked={ids.includes(id)} disabled={!ids.includes(id) && ids.length >= maxPremios} onChange={e => {
               const marcado = e.target.checked;
-              setIds(prev => marcado ? [...prev, id] : prev.filter(item => item !== id));
+              setIds(prev => marcado ? (prev.length < maxPremios && !prev.includes(id) ? [...prev, id] : prev) : prev.filter(item => item !== id));
               setAviso('');
             }} />
             {p.nombre} · {precioTexto(p.precio)}{!p.disponible && ' · Agotado'}
@@ -137,7 +139,7 @@ function EditorRuleta({ token, productos }: { token: string; productos: Producto
         })}
         {!productos.length && <p>No se pudo cargar la carta o está vacía.</p>}
       </fieldset>
-      <button type="button" className="admin-boton admin-boton-claro" disabled={guardando || !productos.length} onClick={() => void guardar()} style={{marginTop:12}}>
+      <button type="button" className="admin-boton admin-boton-claro" disabled={guardando || !productos.length || ids.length > maxPremios} onClick={() => void guardar()} style={{marginTop:12}}>
         {guardando ? 'Guardando…' : 'Guardar premios'}
       </button>
     </>}

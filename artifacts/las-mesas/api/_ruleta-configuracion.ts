@@ -9,7 +9,7 @@ export async function leerPremiosRuleta(pool: Pool): Promise<string[] | null> {
 }
 
 export function validarIdsRuleta(valor: unknown): string[] | null {
-  if (!Array.isArray(valor) || valor.length > 100 || valor.some(id => typeof id !== 'string' || !/^[1-9][0-9]{0,14}$/.test(id))) return null;
+  if (!Array.isArray(valor) || valor.length > 9 || valor.some(id => typeof id !== 'string' || !/^[1-9][0-9]{0,14}$/.test(id))) return null;
   return [...new Set(valor)];
 }
 

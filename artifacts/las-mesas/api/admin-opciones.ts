@@ -167,7 +167,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       if (!pool) return responder(res, { error: 'No hay conexión con la carta.' }, 503);
       if (metodo === 'GET') return responder(res, { ids: await leerPremiosRuleta(pool) });
       const ids = validarIdsRuleta((req.body as { ids?: unknown } | undefined)?.ids);
-      if (ids === null) return responder(res, { error: 'Selecciona hasta 100 productos válidos.' }, 400);
+      if (ids === null) return responder(res, { error: 'Selecciona hasta 9 productos válidos.' }, 400);
       if (!await guardarPremiosRuleta(pool, ids)) {
         return responder(res, { error: 'Algún producto ya no está en la carta. Recarga antes de guardar.' }, 409);
       }
