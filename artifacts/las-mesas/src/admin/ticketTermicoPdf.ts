@@ -75,7 +75,8 @@ export function ticketTermicoPdf(ticket: DatosTicketBarra): Blob {
   columnas('TOTAL', euros(ticket.total), 13, true);
   if (ticket.pago) linea(ticket.pago, 11, 'centro', true);
   linea('Ticket de pedido · No es factura fiscal', 9);
-  const alto = Math.ceil(y + 5);
+  // Leave room between the footer and the physical cutter on thermal printers.
+  const alto = Math.ceil(y + puntos(22));
   const stream = '0 g 0 G\n' + ops.map(op => op(alto)).join('\n') + '\n';
   const objetos = [
     '<< /Type /Catalog /Pages 2 0 R >>',
