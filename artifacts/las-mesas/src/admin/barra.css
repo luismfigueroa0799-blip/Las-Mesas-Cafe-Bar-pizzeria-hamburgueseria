@@ -264,8 +264,8 @@ html.dark .barra-page .barra-live.sin-conexion { color: #ffb6ad !important; }
      page gets shrunk a second time when the printer fits the page to the roll. */
   .barra-ticket-impresion.formato-rollo .barra-factura-dialog{container-type:inline-size}
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja{
-    width:100%;max-width:none;margin:0;padding:3mm 4% 22mm;color:#000;
-    font-size:clamp(12.5pt,5.75cqw,35pt);padding-top:max(3mm,3cqw);padding-bottom:max(22mm,27cqw)
+    width:100%;max-width:none;margin:0;padding:3mm 4% 12mm;color:#000;
+    font-size:clamp(12.5pt,5.75cqw,35pt);padding-top:max(3mm,3cqw);padding-bottom:max(12mm,15cqw)
   }
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja header img{width:2.05em;height:2.05em}
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja header p,
