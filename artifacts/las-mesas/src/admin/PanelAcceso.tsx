@@ -41,20 +41,20 @@ export default function PanelAcceso({ panel, children }: { panel: Panel; childre
           return;
         }
         if (!response.ok || !data.role) {
-          const sesionAnterior = leerToken() === 'cookie-session';
-          borrarToken();
+          const sesionAnterior = panel === 'admin' && leerToken() === 'cookie-session';
+          if (panel === 'admin') borrarToken();
           setAviso(sesionAnterior ? 'La sesión ha caducado. Inicia sesión para continuar.' : '');
           setEstado('sin-sesion');
           return;
         }
-        guardarToken('cookie-session');
         const permitido = data.role === 'admin' || data.role === panel;
         if (!permitido) {
-          borrarToken();
+          if (panel === 'admin') borrarToken();
           setAviso(`Esta cuenta no puede entrar en ${TITULOS[panel]}. Inicia sesión con la cuenta autorizada para ese panel.`);
           setEstado('denegado');
           return;
         }
+        if (panel === 'admin') guardarToken('cookie-session');
         setEstado('permitido');
       })
       .catch(() => {

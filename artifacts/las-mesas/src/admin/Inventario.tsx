@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ClipboardList, LayoutDashboard, Package, Gift, Menu, X, FileText, LogOut, Moon, PartyPopper, Pencil, RefreshCw, Search, Settings, ShieldCheck, Sun, UtensilsCrossed } from 'lucide-react';
 import { Link } from 'wouter';
 import { CATEGORIES, CATEGORIA_RESERVA, PRODUCTS_LOCALES, notificarMenuActualizado } from '@/products';
-import Login, { borrarToken, leerToken } from '@/admin/Login';
+import Login, { borrarToken } from '@/admin/Login';
 import ProductoEditorForm, { type ProductoEditor } from '@/admin/ProductoEditor';
 import './admin-motion.css';
 import './panel-carta-clara.css';
@@ -148,7 +148,8 @@ function EditorRuleta({ token, productos }: { token: string; productos: Producto
 
 const Inventario: React.FC = () => {
   const { tema, alternarTema } = useTheme();
-  const [token, setToken] = useState<string>(() => leerToken());
+  // PanelAcceso ya verificó la sesión HttpOnly antes de montar Inventario.
+  const [token, setToken] = useState('cookie-session');
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [entrando, setEntrando] = useState(false);
@@ -225,11 +226,8 @@ const Inventario: React.FC = () => {
       const datos = await r.json();
       if (!r.ok) {
         setError(datos?.error ?? 'No se pudo cargar el inventario');
-        if (r.status === 401) {
-          // Comprobar la sesión por separado antes de echar al administrador del panel.
-          await new Promise(resolve => setTimeout(resolve, 350));
-          const sesion = await fetch('/api/admin-login?panel=admin', {cache:'no-store',credentials:'same-origin'}).catch(() => null);
-          if (sesion?.status === 401 || sesion?.status === 403) { setToken(''); borrarToken(); }
+        if (r.status === 401 || r.status === 403) {
+          setError('No se pudo confirmar el acceso al inventario. Pulsa Actualizar para reintentar. Si persiste, vuelve a abrir Administración.');
         }
         return;
       }
