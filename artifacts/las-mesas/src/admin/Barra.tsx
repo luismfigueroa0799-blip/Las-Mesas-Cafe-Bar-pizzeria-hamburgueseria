@@ -126,11 +126,9 @@ const Barra: React.FC = () => {
           setPedidos([]);
           setPushActivo(false);
           localStorage.setItem('lasmesas-barra-push', 'inactivo');
-          borrarToken();
           setToken('');
         }
         if (respuesta.status === 401) {
-          borrarToken();
           setToken('');
         }
         throw new Error(datos?.error || 'No se pudieron cargar las comandas.');

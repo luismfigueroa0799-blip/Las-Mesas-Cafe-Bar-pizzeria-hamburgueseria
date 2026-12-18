@@ -88,7 +88,7 @@ function articulosPedido(pedido: PedidoCocina) {
 }
 
 const Cocina: React.FC<{gestion?:boolean}> = ({ gestion = false }) => {
-  const [token, setToken] = useState(() => leerToken());
+  const [token, setToken] = useState(() => gestion ? 'cookie-session' : leerToken());
   const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoCocina[]>([]);
   const [vistaDia,setVistaDia]=useState<'hoy'|'anteriores'>('hoy');
@@ -135,15 +135,15 @@ const Cocina: React.FC<{gestion?:boolean}> = ({ gestion = false }) => {
       });
       const data = await response.json();
       if (!response.ok) {
-        if (response.status === 403) {
+        if (!gestion && response.status === 403) {
           setPedidos([]);
           setPedidosNuevos([]);
           setPushActivo(false);
-          if (!gestion) { borrarToken(); setToken(''); }
+          setToken('');
         }
-        if (response.status === 401) {
-          const sesion = gestion ? await fetch('/api/admin-login?panel=admin', {cache:'no-store',credentials:'same-origin'}).catch(() => null) : null;
-          if (!gestion || sesion?.status === 401 || sesion?.status === 403) { borrarToken(); setToken(''); }
+        if (!gestion && response.status === 401) setToken('');
+        if (gestion && (response.status === 401 || response.status === 403)) {
+          throw new Error('No se pudo confirmar el acceso a Cocina. Reintenta o vuelve a Administración.');
         }
         throw new Error(data?.error || 'No se pudieron cargar los pedidos.');
       }
