@@ -35,10 +35,10 @@ type FiltroEstadoBarra = 'todos' | 'nuevos' | 'en-curso' | 'listos' | 'finalizad
 
 function coincideFiltroEstado(pedido: PedidoBarra, filtro: FiltroEstadoBarra) {
   const estado=estadoPedido(pedido);
-  const completo=finalizado(estado);
+  const completo=finalizado(estado)&&pedido.estadoPago!=='efectivo_pendiente';
   const fechaMs = pedido.fecha ? new Date(pedido.fecha).getTime() : Number.NaN;
   const archivado = completo && Number.isFinite(fechaMs) && fechaMs > 0 && Date.now() - fechaMs > 24 * 60 * 60 * 1000;
-  if (filtro === 'todos') return !archivado;
+  if (filtro === 'todos') return !completo;
   if (filtro === 'nuevos') return estado === 'pendiente';
   if (filtro === 'en-curso') return estado === 'confirmado' || estado === 'preparando';
   if (filtro === 'listos') return estado === 'listo' || estado === 'en_reparto';
@@ -377,11 +377,20 @@ const Barra: React.FC = () => {
               ? pasos.length - 1
               : Math.max(0, indicePaso);
             return (
-              <article className="barra-pedido" key={pedido.id}>
-                <div className="barra-pedido-cabeza">
-                  <div className="barra-codigo-wrap"><span className="barra-codigo">{pedido.codigo || `#${pedido.id}`}</span><span className={`barra-origen ${mesa ? 'mesa' : 'domicilio'}`}>{mesa?<UtensilsCrossed size={13}/>:tipo==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}</span>{mesa&&<span className="barra-origen mesa" aria-label="Pedido del cliente">Cliente</span>}</div>
-                  <PagoMesa estado={pedido.estadoPago} />
-                </div>
+              <details className="barra-pedido barra-pedido-compacto" key={pedido.id}>
+                <summary className="barra-pedido-resumen">
+                  <span className="barra-pedido-identidad">
+                    <strong>{etiquetaTipo(pedido)}</strong>
+                    <small>{pedido.codigo || `#${pedido.id}`}{mesa?' · Cliente':''}</small>
+                  </span>
+                  <span className="barra-pedido-indicadores">
+                    <span className={`barra-cocina-estado ${estadoCocina}`}>{etiquetaEstado(estadoCocina,pedido)}</span>
+                    <PagoMesa estado={pedido.estadoPago} />
+                    <strong>{euros(pedido.total)}</strong>
+                  </span>
+                  <span className="barra-pedido-flecha" aria-hidden="true">⌄</span>
+                </summary>
+                <div className="barra-pedido-detalles">
                 <div className="barra-metadata"><span><CalendarClock size={14} /> {fechaPedido(pedido.fecha)}</span>{pedido.cliente && <strong>{pedido.cliente}</strong>}{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}{tipo==='domicilio' && pedido.direccion && <span>{pedido.direccion}</span>}</div>
                 <div className="barra-progreso" aria-label={`Estado de cocina: ${nombreEstado(estadoCocina)}`}>
                   <div className="barra-progreso-cabeza"><strong><ChefHat size={15} /> Progreso del pedido</strong><span className={`barra-cocina-estado ${estadoCocina}`}>{etiquetaEstado(estadoCocina,pedido)}</span></div>
@@ -404,7 +413,8 @@ const Barra: React.FC = () => {
                   {pedido.estadoPago==='efectivo_pendiente' && <BotonCobro pedido={pedido} cobro={cobro}/>}
                   {puedeImprimir&&<button type="button" className="barra-factura-boton imprimir" onClick={()=>abrirTicket(pedido)}><Printer size={16}/> Imprimir ticket</button>}
                 </div></div>
-              </article>
+                </div>
+              </details>
             );
           })}
         </div>

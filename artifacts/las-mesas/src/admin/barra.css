@@ -283,3 +283,17 @@ html.dark .barra-page .barra-live.sin-conexion { color: #ffb6ad !important; }
   .barra-ticket-hoja tr,.barra-ticket-hoja header{break-inside:avoid}
   .barra-ticket-impresion .barra-ticket-hoja{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+
+.barra-lista{gap:7px}
+.barra-pedido.barra-pedido-compacto{padding:0}
+.barra-pedido-resumen{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;list-style:none;padding:9px 12px;min-height:44px;cursor:pointer}
+.barra-pedido-resumen::-webkit-details-marker{display:none}
+.barra-pedido-resumen:focus-visible{outline:2px solid currentColor;outline-offset:-3px;border-radius:12px}
+.barra-pedido-identidad,.barra-pedido-indicadores{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;min-width:0}
+.barra-pedido-identidad{flex:1 1 11rem}
+.barra-pedido-identidad small{overflow-wrap:anywhere;opacity:.8}
+.barra-pedido-indicadores .lm-pago{padding:3px 7px;font-size:.75rem}
+.barra-pedido-flecha{font-size:1.15rem;line-height:1;margin-left:auto}
+.barra-pedido-compacto[open] .barra-pedido-flecha{transform:rotate(180deg)}
+.barra-pedido-detalles{padding:5px 12px 12px}
+@media (max-width:520px){.barra-pedido-resumen{gap:5px 8px}.barra-pedido-identidad{flex-basis:100%}}
