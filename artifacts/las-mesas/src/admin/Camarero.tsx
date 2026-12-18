@@ -81,8 +81,9 @@ function Ronda({row,panel,onAction,busy}: {row:Comanda;panel:Panel;onAction:(r:C
       <button type="button" className="cm-primary" disabled={busy} onClick={()=>onAction(row)}>{esEstacion?'Marcar lista':'Marcar servida'}</button>}
   </article>;
 }
-export function ComandasPanel({panel, independiente=false, oculto=false, vistaDia, onNueva}: {panel:'admin'|'cocina'|'barra';independiente?:boolean;oculto?:boolean;vistaDia?:'hoy'|'anteriores';onNueva?:()=>void}){
-  const {rows,error,cargando,refresh}=useComandas(panel);
+export function ComandasPanel({panel, independiente=false, oculto=false, gestion=false, vistaDia, onNueva}: {panel:'admin'|'cocina'|'barra';independiente?:boolean;oculto?:boolean;gestion?:boolean;vistaDia?:'hoy'|'anteriores';onNueva?:()=>void}){
+  const enviar=useCallback((path:string,body?:unknown)=>request(path+(gestion&&panel==='cocina'?'&gestion=1':''),body),[gestion,panel]);
+  const {rows,error,cargando,refresh}=useComandas(panel,enviar);
   const [busy,setBusy]=useState(false),[aviso,setAviso]=useState('');
   const [nueva,setNueva]=useState('');
   const vistas=useRef<Set<string>|null>(null);
@@ -111,7 +112,7 @@ export function ComandasPanel({panel, independiente=false, oculto=false, vistaDi
   async function marcar(r:Comanda){
     if(busy)return;
     setBusy(true);setAviso('');
-    try{await request(endpoint(panel),{accion:'listo',id:r.id});await refresh();}
+    try{await enviar(endpoint(panel),{accion:'listo',id:r.id});await refresh();}
     catch(e){setAviso(e instanceof Error?e.message:'No se pudo actualizar.');}
     finally{setBusy(false);}
   }

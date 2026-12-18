@@ -51,7 +51,7 @@ export default function ResumenCartaInicio({ token, onDispositivos }: { token: s
     <div className="lm-hoy-estaciones">
       {(['barra','cocina'] as const).map(panel => {
         const d = inicio?.dispositivos?.find(x => x.panel === panel);
-        return <a key={panel} className="lm-hoy-estacion" href={'/admin/'+panel}><ClipboardList size={23}/><div><strong>{panel === 'barra' ? 'Barra' : 'Cocina'}</strong><span>{cargando ? 'Consultando actividad…' : actividad(d, Array.isArray(inicio?.dispositivos))}</span></div></a>;
+        return <a key={panel} className="lm-hoy-estacion" href={panel === 'cocina' ? '/admin/cocina-gestion' : '/admin/barra'}><ClipboardList size={23}/><div><strong>{panel === 'barra' ? 'Barra' : 'Cocina'}</strong><span>{cargando ? 'Consultando actividad…' : actividad(d, Array.isArray(inicio?.dispositivos))}</span></div></a>;
       })}
     </div>
     <div className="lm-hoy-dispositivos"><h3>Accesos de gestión</h3></div>

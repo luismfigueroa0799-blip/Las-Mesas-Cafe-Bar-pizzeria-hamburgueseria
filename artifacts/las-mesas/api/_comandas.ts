@@ -119,9 +119,11 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
   const panel: Panel=p;
   try {
     let device:string|null=null;
-    if(panel==='admin'){
+    const gestionCocina = panel === 'cocina' && req.query?.gestion === '1';
+    if(panel==='admin'||gestionCocina){
       const u=await deps.usuario(req,res);
       if(rolDeUsuario(u)!=='admin')return send(u?403:401,{error:'Acceso exclusivo de Administración.'});
+      if(gestionCocina&&method==='POST'&&process.env.VERCEL_ENV==='preview')return send(403,{error:'En la vista de prueba no se cambian comandas reales.'});
     }else{
       device=await deps.dispositivo(req,panel);
       if(!device)return send(403,{error:'Este dispositivo no está vinculado a este panel.'});

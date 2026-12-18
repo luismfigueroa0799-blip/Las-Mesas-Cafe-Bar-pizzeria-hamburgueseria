@@ -541,7 +541,7 @@ const Inventario: React.FC = () => {
           <button type="button" className="admin-boton admin-boton-claro" onClick={() => setDispositivosAbierto(true)}>
             <ShieldCheck size={16} /> Dispositivos
           </button>
-          <a className="admin-boton admin-boton-claro" href="/admin/cocina">
+          <a className="admin-boton admin-boton-claro" href="/admin/cocina-gestion">
             <ClipboardList size={16} /> Cocina
           </a>
           <a className="admin-boton admin-boton-claro" href="/admin/barra">
@@ -636,7 +636,7 @@ const Inventario: React.FC = () => {
           <button onClick={() => irA('disponibilidad')}><Package size={24}/>Inventario</button>
           <button onClick={() => irA('carta')}><Pencil size={24}/>Editar carta</button>
           <button type="button" onClick={() => irA('ruleta')}><Gift size={24}/>Ruleta</button>
-          <Link href="/admin/cocina"><ClipboardList size={24}/>Cocina</Link>
+          <Link href="/admin/cocina-gestion"><ClipboardList size={24}/>Cocina</Link>
           <Link href="/admin/barra"><FileText size={24}/>Barra</Link>
           <Link href="/admin/reservas"><CalendarClock size={24}/>Reservas</Link>
           <Link href="/admin/celebraciones"><PartyPopper size={24}/>Celebraciones</Link>
@@ -801,7 +801,7 @@ const Inventario: React.FC = () => {
         <button aria-current={seccion === 'inicio' ? 'page' : undefined} onClick={() => irA('inicio')}><LayoutDashboard size={20}/>Inicio</button>
         <button aria-current={seccion === 'carta' ? 'page' : undefined} onClick={() => irA('carta')}><Pencil size={20}/>Carta</button>
         <button aria-current={seccion === 'disponibilidad' ? 'page' : undefined} onClick={() => irA('disponibilidad')}><Package size={20}/>Stock</button>
-        <Link href="/admin/cocina"><ClipboardList size={20}/>Cocina</Link>
+        <Link href="/admin/cocina-gestion"><ClipboardList size={20}/>Cocina</Link>
         <button aria-expanded={menuAbierto} aria-controls="admin-menu" onClick={(evento) => {
           activadorMenu.current = evento.currentTarget;
           setMenuAbierto(!menuAbierto);

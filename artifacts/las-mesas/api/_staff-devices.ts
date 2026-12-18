@@ -166,6 +166,9 @@ export async function crearCodigoDispositivo(panel: PanelStaff, deviceName: stri
   return code;
 }
 
+export class LimiteCamareroError extends Error {
+  constructor() { super('Ya hay tres dispositivos de Camarero vinculados. Revoca uno en Administración antes de vincular otro.'); }
+}
 export async function vincularDispositivo(code: string, panel: PanelStaff, createdBy: string): Promise<{ secret: string; deviceName: string } | null> {
   const normalizedCode = code.replace(/\s/g, '').toUpperCase();
   if (!/^[A-F0-9]{10}$/.test(normalizedCode)) return null;
@@ -173,7 +176,7 @@ export async function vincularDispositivo(code: string, panel: PanelStaff, creat
   const db = await base();
   const secret = randomBytes(32).toString('base64url');
   const deviceId = randomUUID();
-  const result = await db.query(
+  const vincular = (conexion: {query: (...args:any[])=>Promise<any>}) => conexion.query(
     `with used as (
        update ${codigosDe(panel)} set consumed_at = now()
        where code_hash = $1 and panel = $2 and consumed_at is null and expires_at > now()
@@ -184,6 +187,23 @@ export async function vincularDispositivo(code: string, panel: PanelStaff, creat
      returning device_name`,
     [hash(normalizedCode), panel, deviceId, hash(secret), createdBy],
   );
+  let result;
+  if (panel === 'camarero') {
+    const cx = await db.connect();
+    try {
+      await cx.query('begin');
+      await cx.query('select pg_advisory_xact_lock(36712093)');
+      const activos = await cx.query('select count(*)::int as total from public.camarero_devices where revoked_at is null');
+      if (Number(activos.rows[0]?.total) >= 3) throw new LimiteCamareroError();
+      result = await vincular(cx);
+      await cx.query('commit');
+    } catch (error) {
+      await cx.query('rollback');
+      throw error;
+    } finally { cx.release(); }
+  } else {
+    result = await vincular(db);
+  }
   if (!result.rows?.length) return null;
   return { secret, deviceName: String(result.rows[0].device_name) };
 }

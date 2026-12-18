@@ -1,5 +1,5 @@
 import { cerrarSesion, esCorreoAdministracion, guardarSesion, origenDelMismoSitio, puedeEntrar, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
-import { autorizarDispositivo, crearCodigoDispositivo, crearCookieDispositivo, esPanelStaff, listarDispositivos, revocarDispositivo, vincularDispositivo } from './_staff-devices.js';
+import { autorizarDispositivo, LimiteCamareroError, crearCodigoDispositivo, crearCookieDispositivo, esPanelStaff, listarDispositivos, revocarDispositivo, vincularDispositivo } from './_staff-devices.js';
 
 type Global = Record<string, any>;
 const g = globalThis as unknown as Global;
@@ -133,6 +133,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       res.setHeader('Set-Cookie', crearCookieDispositivo(pairing.secret, panel));
       responder(res, { role: panel, device_authorized: true, device_name: pairing.deviceName });
     } catch (error) {
+      if (error instanceof LimiteCamareroError) { responder(res, {error:error.message}, 409); return; }
       g.console?.error?.('[admin-login] no se pudo vincular el dispositivo:', error);
       responder(res, { error: (error as Error)?.message ?? 'No se pudo vincular este dispositivo.' }, 503);
     }
@@ -277,6 +278,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     guardarSesion(res, data, cookiesDispositivo);
     responder(res, { email: user.email, role, expira_en: Number(data?.expires_in ?? 3600) });
   } catch (error) {
+    if (error instanceof LimiteCamareroError) { responder(res, {error:error.message}, 409); return; }
     g.console?.error?.('[admin-login] error:', error);
     responder(res, { error: (error as Error)?.message ?? 'No se pudo iniciar sesión.' }, 502);
   }

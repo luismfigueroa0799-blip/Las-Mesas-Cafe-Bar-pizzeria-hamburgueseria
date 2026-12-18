@@ -160,6 +160,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const vistaReservas = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
   const usuario = await usuarioDeSolicitud(req, res);
   let rol = rolDeUsuario(usuario);
+  const solicitaGestionCocina = req.query?.gestion === '1' && (vistaPedidos === 'cocina' || accion === 'actualizar_cocina');
+  if (solicitaGestionCocina && rol !== 'admin') { responder(res, {error:'Acceso exclusivo de Administración.'}, usuario ? 403 : 401); return; }
+  if (solicitaGestionCocina && metodo === 'POST' && entorno().VERCEL_ENV === 'preview') { responder(res, {error:'En la vista de prueba no se cambian pedidos reales.'}, 403); return; }
   if (req.query?.vista === 'panel-resumen') {
     if (rol !== 'admin') { responder(res, {error:'Acceso exclusivo de Administración.'}, usuario ? 403 : 401); return; }
     if (metodo !== 'GET') { responder(res, {error:'Método no permitido.'}, 405); return; }
@@ -207,7 +210,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       responder(res, { error: 'Esta cuenta no tiene acceso a este panel' }, 403);
       return;
     }
-    if (!await autorizarDispositivo(req, vistaPedidos)) {
+    if (!(solicitaGestionCocina && rol === 'admin') && !await autorizarDispositivo(req, vistaPedidos)) {
       responder(res, { error: 'Este dispositivo no está autorizado para recibir pedidos de este panel.' }, 403);
       return;
     }
@@ -387,7 +390,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         responder(res, { error: 'Esta cuenta no tiene permiso para actualizar ese estado.' }, 403);
         return;
       }
-      if (!await autorizarDispositivo(req, panel)) {
+      if (!(panel === 'cocina' && solicitaGestionCocina && rol === 'admin') && !await autorizarDispositivo(req, panel)) {
         responder(res, { error: 'Este dispositivo no está autorizado para ese panel.' }, 403);
         return;
       }

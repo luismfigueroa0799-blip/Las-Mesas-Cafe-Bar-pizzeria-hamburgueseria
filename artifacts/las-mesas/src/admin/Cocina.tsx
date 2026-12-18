@@ -87,7 +87,7 @@ function articulosPedido(pedido: PedidoCocina) {
   });
 }
 
-const Cocina: React.FC = () => {
+const Cocina: React.FC<{gestion?:boolean}> = ({ gestion = false }) => {
   const [token, setToken] = useState(() => leerToken());
   const [comprobandoSesion, setComprobandoSesion] = useState(false);
   const [pedidos, setPedidos] = useState<PedidoCocina[]>([]);
@@ -129,7 +129,7 @@ const Cocina: React.FC = () => {
     peticionActiva.current = true;
     if (!silencioso) setCargando(true);
     try {
-      const response = await fetch('/api/admin-productos?vista=cocina', {
+      const response = await fetch('/api/admin-productos?vista=cocina' + (gestion ? '&gestion=1' : ''), {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
@@ -175,7 +175,7 @@ const Cocina: React.FC = () => {
       peticionActiva.current = false;
       if (!silencioso) setCargando(false);
     }
-  }, [token]);
+  }, [token, gestion]);
 
   useEffect(() => {
     if (!token) return;
@@ -192,7 +192,7 @@ const Cocina: React.FC = () => {
   }, [token, cargarPedidos]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || gestion) return;
     const controller = new AbortController();
     setPushCargando(true);
     void sincronizarAvisosPanel('cocina', false, controller.signal)
@@ -200,7 +200,7 @@ const Cocina: React.FC = () => {
       .catch(() => { if (!controller.signal.aborted) setPushMensaje('No se pudo verificar el aviso de Cocina. Vuelve a abrir el panel o actívalo de nuevo.'); })
       .finally(() => { if (!controller.signal.aborted) setPushCargando(false); });
     return () => controller.abort();
-  }, [token]);
+  }, [token, gestion]);
 
   async function alternarSonido() {
     if (sonidoRef.current) {
@@ -291,7 +291,7 @@ const Cocina: React.FC = () => {
     setActualizandoId(pedido.id);
     setError('');
     try {
-      const response = await fetch('/api/admin-productos', {
+      const response = await fetch('/api/admin-productos' + (gestion ? '?gestion=1' : ''), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ accion: 'actualizar_cocina', id: pedido.id, estado_cocina: nuevoEstado }),
@@ -333,7 +333,7 @@ const Cocina: React.FC = () => {
   }), [filtrados]);
 
   if (comprobandoSesion) return <div className="cocina-cargando"><RefreshCw className="cocina-spin" /> Comprobando acceso…</div>;
-  if (!token) return <Login destino="/admin/cocina" />;
+  if (!token) return <Login destino={gestion ? "/admin/cocina-gestion" : "/admin/cocina"} />;
 
   return (
     <main className="cocina-page">
@@ -343,13 +343,13 @@ const Cocina: React.FC = () => {
           <button type="button" className={sonidoActivo ? 'sonido-activo' : ''} onClick={() => void alternarSonido()} aria-pressed={sonidoActivo}>
             {sonidoActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{sonidoActivo ? 'Avisos activos' : 'Activar avisos'}</span>
           </button>
-          <button type="button" className={pushActivo ? 'sonido-activo' : ''} onClick={() => void alternarPush()} disabled={pushCargando} aria-pressed={pushActivo} aria-label={pushActivo ? 'Desactivar suscripción de avisos push' : 'Preparar avisos push'}>
+          {!gestion && <button type="button" className={pushActivo ? 'sonido-activo' : ''} onClick={() => void alternarPush()} disabled={pushCargando} aria-pressed={pushActivo} aria-label={pushActivo ? 'Desactivar suscripción de avisos push' : 'Preparar avisos push'}>
             {pushActivo ? <BellRing size={16} /> : <Bell size={16} />} <span>{pushCargando ? 'Configurando…' : pushActivo ? 'Avisos con la app cerrada: activos' : 'Preparar avisos push'}</span>
-          </button>
+          </button>}
           <button type="button" onClick={() => void cargarPedidos()} disabled={cargando} aria-label="Actualizar pedidos">
             <RefreshCw size={16} className={cargando ? 'cocina-spin' : ''} /> <span>Actualizar</span>
           </button>
-          <button type="button" onClick={salir} aria-label="Salir"><LogOut size={16} /><span>Salir</span></button>
+          {gestion ? <button type="button" onClick={() => window.location.assign('/admin/inventario')}>← Volver a Administración</button> : <button type="button" onClick={salir} aria-label="Salir"><LogOut size={16} /><span>Salir</span></button>}
         </div>
       </header>
 
@@ -381,7 +381,7 @@ const Cocina: React.FC = () => {
         </div>
 
         <CobrosMesa pedidos={pedidos} panel="cocina" />
-        <ComandasPanel panel="cocina" onNueva={avisarNuevaComanda} oculto={!muestraComandasDeMesa(tipo)} vistaDia={vistaDia} />
+        <ComandasPanel panel="cocina" gestion={gestion} onNueva={avisarNuevaComanda} oculto={!muestraComandasDeMesa(tipo)} vistaDia={vistaDia} />
 
         <div className="cocina-estado-filtros" role="group" aria-label="Filtrar por estado">
           {FILTROS_ESTADO.map(([valor, label]) => (

@@ -479,6 +479,7 @@ function App() {
   if (rutaActual === '/admin/facturas') return <PanelAcceso panel="admin"><HistorialFacturas /></PanelAcceso>;
   if (rutaActual === '/admin/jornada') return <PanelAcceso panel="admin"><JornadaDiaria /></PanelAcceso>;
   if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
+  if (rutaActual === '/admin/cocina-gestion') return <PanelAcceso panel="admin"><Cocina gestion /></PanelAcceso>;
   if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
   if (rutaActual === '/admin/repartidor') return <Repartidor />;
   if (esRutaBarra) return <PanelAcceso panel="barra"><Barra /></PanelAcceso>;
