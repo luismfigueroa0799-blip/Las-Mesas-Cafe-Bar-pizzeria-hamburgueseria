@@ -408,7 +408,7 @@ const Cocina: React.FC<{gestion?:boolean}> = ({ gestion = false }) => {
                 <div className="cocina-pedido-head">
                   <div className="cocina-pedido-origen">
                     <span className={`cocina-tipo-tag ${mesa ? 'mesa' : 'domicilio'}`}>
-                      {mesa?<UtensilsCrossed size={13}/>:tipoActual==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}
+                      {mesa?<UtensilsCrossed size={13}/>:tipoActual==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}{mesa && ' · Cliente'}
                     </span>
                     <PagoMesa estado={pedido.estadoPago} /><span className="cocina-hora"><Clock3 size={13} /> {horaPedido(pedido.fecha)}</span>
                     <span className="cocina-codigo">#{pedido.codigo}</span>

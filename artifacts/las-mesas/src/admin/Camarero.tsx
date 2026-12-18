@@ -5,13 +5,14 @@ import ProductOptionsModal from '@/ProductOptionsModal';
 import { CATEGORIES, type OptionGroup } from '@/products';
 import type { CartOpcion } from '@/CartContext';
 import InstalarPanel from './InstalarPanel';
+import TicketBarra, { type DatosTicketBarra } from './TicketBarra';
 import './camarero.css';
 
 type Panel = 'camarero' | 'barra' | 'cocina' | 'admin';
 type Articulo = {id:string; nombre:string; estacion:'barra'|'cocina'; precioCent:number; categoriaId?:number|null; optionGroups?:OptionGroup[]};
 type ItemTomado = Articulo & {clave:string;cantidad:number;opciones:CartOpcion[];nota:string};
 type DetalleComanda = {opciones?:{nombre:string}[];nota?:string};
-type Comanda = {id:string; mesa:number; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
+type Comanda = {id:string; mesa:number; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; solo_ticket?:boolean; ticket_barra?:{ totalCent:number; lineas:{nombre:string;cantidad:number;precioCent?:number;opciones:string[];nota?:string}[] }; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
 const normalizarCarta=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const categoriaDe=(p:Articulo)=>{
   const id=Number(p.categoriaId);
@@ -65,17 +66,19 @@ function useComandas(panel:Panel, enviar:typeof request=request){
   },[refresh]);
   return {rows,error,cargando,refresh};
 }
-function Ronda({row,panel,onAction,busy}: {row:Comanda;panel:Panel;onAction:(r:Comanda)=>void;busy:boolean}){
+function Ronda({row,panel,onAction,busy,onTicket}: {row:Comanda;panel:Panel;onAction:(r:Comanda)=>void;busy:boolean;onTicket?:(r:Comanda)=>void}){
   const propia=panel==='cocina'?row.cocina_listo:row.barra_listo;
   const esEstacion=panel==='cocina'||panel==='barra';
   return <article className="cm-ronda">
-    <strong>{mesaLabel(row.mesa)} · {fecha.format(new Date(row.creada_en))}</strong>
-    <p>{row.servida_en?'Servida':esEstacion?(propia?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
+    <strong>{mesaLabel(row.mesa)} · {fecha.format(new Date(row.creada_en))} {(esEstacion||panel==='admin')&&<span className="cm-origen">Camarero</span>}</strong>
+    <p>{row.servida_en?'Servida':esEstacion?(propia||row.solo_ticket?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
     <ul>{row.lineas.map((x,i)=><li key={i}><span>{x.cantidad} × {x.nombre}</span>{!!x.opciones?.length&&<div><small>{x.opciones.map(o=>o.nombre).join(' · ')}</small></div>}{x.nota&&<div><small>Nota: {x.nota}</small></div>}</li>)}</ul>
     {panel==='camarero'&&!row.servida_en&&<div aria-live="polite">
       {row.cocina_listo===true&&<strong>Recoge la comida en Cocina. </strong>}
       {row.barra_listo===true&&<strong>Recoge las bebidas en Barra.</strong>}
     </div>}
+    {row.solo_ticket&&<p>Comida lista · sin bebidas de Barra.</p>}
+    {panel==='barra'&&row.ticket_barra&&onTicket&&<button type="button" className="cm-alt" onClick={()=>onTicket(row)}>Imprimir ticket</button>}
     {!esEstacion&&<p><b>{moneda(row.total_cent)}</b>{' · La comanda no registra cobros'}</p>}
     {((esEstacion&&propia===false)||(panel==='camarero'&&!row.servida_en&&listo(row)))&&
       <button type="button" className="cm-primary" disabled={busy} onClick={()=>onAction(row)}>{esEstacion?'Marcar lista':'Marcar servida'}</button>}
@@ -86,6 +89,7 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
   const {rows,error,cargando,refresh}=useComandas(panel,enviar);
   const [busy,setBusy]=useState(false),[aviso,setAviso]=useState('');
   const [nueva,setNueva]=useState('');
+  const [ticketBarra,setTicketBarra]=useState<DatosTicketBarra|null>(null);
   const vistas=useRef<Set<string>|null>(null);
   const temporizador=useRef<number|null>(null);
   const seccion=useRef<HTMLElement|null>(null);
@@ -99,7 +103,7 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     if(panel==='admin'||cargando||error)return;
     const vistos=vistas.current;
     if(!vistos){vistas.current=new Set(rows.map(r=>r.id));return;}
-    const nuevas=rows.filter(r=>!vistos.has(r.id));
+    const nuevas=rows.filter(r=>!vistos.has(r.id)&&!r.solo_ticket);
     nuevas.forEach(r=>vistos.add(r.id));
     if(!nuevas.length)return;
     setNueva(nuevas.length===1?`Nueva comanda de la mesa ${nuevas[0].mesa}`:`${nuevas.length} comandas nuevas`);
@@ -128,8 +132,11 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     {panel!=='admin'&&<div role="status" aria-live="polite">{nueva&&<p className="cm-aviso">{nueva}</p>}</div>}
     {(error||aviso)&&<p role="status" className="cm-error">{aviso||error}</p>}
     {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>No hay comandas de camarero en esta jornada.</p>:
-      <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} />)}</div>}
-  </section></div>;
+      <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} onTicket={r=>{
+        const datos=r.ticket_barra;if(!datos)return;
+        setTicketBarra({referencia:r.id.slice(0,8).toUpperCase(),momento:fecha.format(new Date(r.creada_en)),servicio:mesaLabel(r.mesa),origen:'Camarero',total:Number.isSafeInteger(datos.totalCent)?datos.totalCent/100:null,pago:'Comanda: no registra el cobro',lineas:datos.lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad,precio:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent/100:null,subtotal:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent*l.cantidad/100:null,opciones:l.opciones,nota:l.nota}))});
+      }} />)}</div>}
+  </section>{ticketBarra&&<TicketBarra ticket={ticketBarra} cerrar={()=>setTicketBarra(null)} />}</div>;
 }
 function AvisosRecogida(){
   const [aviso,setAviso]=useState(''),[activo,setActivo]=useState(false),[cargando,setCargando]=useState(false);

@@ -6,9 +6,10 @@ import { sincronizarAvisosPanel } from './avisos-panel';
 import { ComandasPanel } from '@/admin/Camarero';
 import InstalarPanel from '@/admin/InstalarPanel';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellRing, CalendarClock, Check, ChefHat, FileText, LogOut, PackageCheck, Printer, RefreshCw, Search, Truck, UtensilsCrossed, X } from 'lucide-react';
+import { Bell, BellRing, CalendarClock, Check, ChefHat, FileText, LogOut, PackageCheck, Printer, RefreshCw, Search, Truck, UtensilsCrossed } from 'lucide-react';
 import Login, { borrarToken, leerToken } from '@/admin/Login';
 import { supabaseNavegador } from '@/lib/supabase';
+import TicketBarra, { type DatosTicketBarra } from './TicketBarra';
 import './barra.css';
 
 type LineaPedido = Record<string, any>;
@@ -99,8 +100,7 @@ const Barra: React.FC = () => {
   const [busqueda, setBusqueda] = useState('');
   const [filtroTipo, setFiltroTipo] = useFiltroMesas();
   const [filtroEstado, setFiltroEstado] = useState<FiltroEstadoBarra>('todos');
-  const [facturaId, setFacturaId] = useState<number | null>(null);
-  const [imprimirAlAbrir, setImprimirAlAbrir] = useState(false);
+  const [ticket, setTicket] = useState<DatosTicketBarra | null>(null);
   const [pushActivo, setPushActivo] = useState(false);
   const [pushCargando, setPushCargando] = useState(false);
   const [pushPublicKey, setPushPublicKey] = useState('');
@@ -283,17 +283,23 @@ const Barra: React.FC = () => {
 
   const conteoEstado = (filtro: FiltroEstadoBarra) => pedidosDia.filter((pedido) => coincideFiltroEstado(pedido, filtro)).length;
 
-  const factura = pedidos.find((pedido) => pedido.id === facturaId) ?? null;
-  const articulosFactura = factura ? lineasDe(factura) : [];
+  function abrirTicket(pedido: PedidoBarra) {
+    const tipo=tipoPedido(pedido);
+    const lineas=lineasDe(pedido).map((l,i)=>{
+      const raw=pedido.productos[i];
+      const unit=raw.precio_unitario??raw.precio??raw.price;
+      const sub=raw.subtotal;
+      const precio=unit!==null&&unit!==undefined&&unit!==''&&Number.isFinite(Number(unit))?l.precio:null;
+      const subtotal=sub!==null&&sub!==undefined&&sub!==''&&Number.isFinite(Number(sub))?Number(sub):precio===null?null:precio*l.cantidad;
+      return {...l,precio,subtotal};
+    });
+    setTicket({referencia:pedido.codigo || '#'+pedido.id,momento:fechaPedido(pedido.fecha),servicio:etiquetaTipo(pedido),origen:tipo==='mesa'?'Cliente':undefined,lineas,total:Number.isFinite(pedido.total)?pedido.total:null,pago:'Pago: '+nombreEstado(pedido.estadoPago || 'pendiente'),datos:[
+      ...(pedido.cliente?[{etiqueta:'Cliente',valor:pedido.cliente}]:[]),
+      ...(pedido.telefono?[{etiqueta:'Teléfono',valor:pedido.telefono}]:[]),
+      ...(tipo==='domicilio'&&pedido.direccion?[{etiqueta:'Dirección',valor:pedido.direccion}]:[]),
+    ]});
+  }
 
-  useEffect(() => {
-    if (!factura || !imprimirAlAbrir) return;
-    const temporizador = window.setTimeout(() => {
-      window.print();
-      setImprimirAlAbrir(false);
-    }, 180);
-    return () => window.clearTimeout(temporizador);
-  }, [factura, imprimirAlAbrir]);
 
   if (comprobandoSesion) return <div className="barra-cargando"><RefreshCw className="barra-spin" /> Comprobando acceso…</div>;
   const cobro=useCobroBarra(token,()=>cargarPedidos(true));
@@ -362,6 +368,7 @@ const Barra: React.FC = () => {
             const mesa=tipo==='mesa';
             const lineas=lineasDe({...pedido,productos:pedido.productos.filter(x=>x.estacion==='barra')});
             const estadoCocina=estadoPedido(pedido);
+            const puedeImprimir=['listo','en_reparto','servido','entregado'].includes(estadoCocina);
             const pasos=tipo==='mesa'?['pendiente','confirmado','preparando','listo','servido']
               :tipo==='recogida'?['pendiente','confirmado','preparando','listo','entregado']
               :['pendiente','confirmado','preparando','listo','en_reparto','entregado'];
@@ -374,7 +381,7 @@ const Barra: React.FC = () => {
             return (
               <article className="barra-pedido" key={pedido.id}>
                 <div className="barra-pedido-cabeza">
-                  <div className="barra-codigo-wrap"><span className="barra-codigo">{pedido.codigo || `#${pedido.id}`}</span><span className={`barra-origen ${mesa ? 'mesa' : 'domicilio'}`}>{mesa?<UtensilsCrossed size={13}/>:tipo==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}</span></div>
+                  <div className="barra-codigo-wrap"><span className="barra-codigo">{pedido.codigo || `#${pedido.id}`}</span><span className={`barra-origen ${mesa ? 'mesa' : 'domicilio'}`}>{mesa?<UtensilsCrossed size={13}/>:tipo==='domicilio'?<Truck size={13}/>:<PackageCheck size={13}/>} {etiquetaTipo(pedido)}</span>{mesa&&<span className="barra-origen mesa" aria-label="Pedido del cliente">Cliente</span>}</div>
                   <PagoMesa estado={pedido.estadoPago} />
                 </div>
                 <div className="barra-metadata"><span><CalendarClock size={14} /> {fechaPedido(pedido.fecha)}</span>{pedido.cliente && <strong>{pedido.cliente}</strong>}{pedido.telefono && <a href={`tel:${pedido.telefono}`}>{pedido.telefono}</a>}{tipo==='domicilio' && pedido.direccion && <span>{pedido.direccion}</span>}</div>
@@ -395,25 +402,17 @@ const Barra: React.FC = () => {
                   {lineas.map((linea) => <div className="barra-linea" key={linea.key}><span>{linea.cantidad}×</span><div><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</div><b>{euros(linea.subtotal)}</b></div>)}
                 </div>
                 {entrega && <button type="button" className="barra-accion-pedido" disabled={guardandoBarra !== null} onClick={() => void actualizarEntrega(pedido.id, entrega.estado)}>{guardandoBarra === pedido.id ? 'Guardando…' : entrega.texto}</button>}
-                <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div>{pedido.estadoPago==='efectivo_pendiente' ? <BotonCobro pedido={pedido} cobro={cobro}/> : <div className="barra-factura-botones"><button type="button" className="barra-factura-boton ver" onClick={() => { setImprimirAlAbrir(false); setFacturaId(pedido.id); }}><FileText size={16} /> Ver ticket</button><button type="button" className="barra-factura-boton imprimir" onClick={() => { setImprimirAlAbrir(true); setFacturaId(pedido.id); }}><Printer size={16} /> Imprimir ticket</button></div>}</div>
+                <div className="barra-pedido-pie"><div className="barra-total"><span>Total</span><strong>{euros(pedido.total)}</strong></div><div className="barra-factura-botones">
+                  {pedido.estadoPago==='efectivo_pendiente' && <BotonCobro pedido={pedido} cobro={cobro}/>}
+                  {puedeImprimir&&<button type="button" className="barra-factura-boton imprimir" onClick={()=>abrirTicket(pedido)}><Printer size={16}/> Imprimir ticket</button>}
+                </div></div>
               </article>
             );
           })}
         </div>
       </section>
 
-      {factura && <div className="barra-factura-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFacturaId(null); }}>
-        <section className="barra-factura-dialog" role="dialog" aria-modal="true" aria-label={`Ticket del pedido ${factura.codigo}`}>
-          <div className="barra-factura-acciones"><button type="button" onClick={() => setFacturaId(null)}><X size={16} /> Cerrar</button><button type="button" className="principal" onClick={() => window.print()}><Printer size={16} /> Imprimir / Guardar PDF</button></div>
-          <article className="barra-factura-hoja">
-            <header className="barra-factura-cabecera"><div><p>LAS MESAS · CAFÉ &amp; BAR</p><h2>Ticket del pedido</h2><span>Pintor Antonio Padrón, 59 · Las Mesas Bajas</span><span>+34 928 896 097</span></div><div className="barra-factura-numero"><small>N.º de pedido</small><strong>{factura.codigo || `#${factura.id}`}</strong><small>{fechaPedido(factura.fecha)}</small></div></header>
-            <div className="barra-factura-cliente"><div><small>Cliente</small><strong>{factura.cliente || 'Cliente de mostrador'}</strong></div>{factura.telefono && <div><small>Teléfono</small><strong>{factura.telefono}</strong></div>}<div><small>Servicio</small><strong>{etiquetaTipo(factura)}</strong></div>{tipoPedido(factura)==='domicilio' && factura.direccion && <div><small>Dirección</small><strong>{factura.direccion}</strong></div>}</div>
-            <table className="barra-factura-tabla"><thead><tr><th>Artículo</th><th>Cant.</th><th>Precio</th><th>Importe</th></tr></thead><tbody>{articulosFactura.map((linea) => <tr key={linea.key}><td><strong>{linea.nombre}</strong>{linea.opciones.length > 0 && <small>{linea.opciones.join(' · ')}</small>}{linea.nota && <small>Nota: {linea.nota}</small>}</td><td>{linea.cantidad}</td><td>{euros(linea.precio)}</td><td>{euros(linea.subtotal)}</td></tr>)}</tbody></table>
-            <div className="barra-factura-total"><span>Total del pedido</span><strong>{euros(factura.total)}</strong></div>
-            <footer className="barra-factura-pie"><Check size={15} /> Justificante del pedido {factura.codigo || `#${factura.id}`} · Pago: {nombreEstado(factura.estadoPago || 'pendiente')}</footer>
-          </article>
-        </section>
-      </div>}
+      {ticket && <TicketBarra ticket={ticket} cerrar={()=>setTicket(null)} />}
     </main>
   );
 };

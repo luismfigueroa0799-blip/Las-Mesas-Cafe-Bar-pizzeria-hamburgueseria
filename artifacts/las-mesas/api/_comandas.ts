@@ -142,15 +142,23 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         return send(200,{catalogo:r.rows.map((x:any)=>({id:x.id,nombre:x.name,categoriaId:x.category_id,precioCent:Math.round(Number(x.price)*100),estacion:estacion(x.category_id,x.name),optionGroups:gruposProducto(x,grupos)}))});
       }
       const col=panel==='cocina'?'cocina_listo':panel==='barra'?'barra_listo':null;
+      const filtroEstacion = panel==='barra'?'and (barra_listo is not null or (barra_listo is null and cocina_listo is true))':col?'and '+col+' is not null':'';
       const r=await pool.query(`select id,mesa,lineas,total_cent,cocina_listo,barra_listo,servida_en,creada_en from public.camarero_comandas
         where (creada_en >= (((now() at time zone 'Atlantic/Canary'-interval '5 hours')::date + time '05:00') at time zone 'Atlantic/Canary')
           or (servida_en is null and creada_en >= now() - interval '16 hours'))
         and (to_jsonb(camarero_comandas)->>'cancelada_en') is null
         ${panel==='camarero'?'and device_id=$1':''}
-        ${col?'and '+col+' is not null':''} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
+        ${filtroEstacion} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
       return send(200,{comandas:r.rows.map((row:any)=>({
         ...row,
         lineas:col ? row.lineas.filter((x:any)=>x.estacion===panel).map(({nombre,cantidad,opciones,nota}:any)=>({nombre,cantidad,...(Array.isArray(opciones)&&opciones.length?{opciones:opciones.map((o:any)=>({nombre:o.nombre}))}:{}),...(nota?{nota}:{})})) : row.lineas,
+        // La cola sigue separada por estación. Solo Barra recibe un documento completo al finalizar.
+        solo_ticket:panel==='barra'&&row.barra_listo===null,
+        ticket_barra:panel==='barra'&&row.barra_listo!==false&&row.cocina_listo!==false ? {
+          totalCent:row.total_cent,
+          lineas:row.lineas.map((x:any)=>({nombre:x.nombre,cantidad:x.cantidad,precioCent:x.precioCent,
+            opciones:Array.isArray(x.opciones)?x.opciones.map((o:any)=>o.nombre):[],nota:x.nota})),
+        } : undefined,
         total_cent:col?undefined:row.total_cent,
         barra_listo:panel==='cocina'?undefined:row.barra_listo,
         cocina_listo:panel==='barra'?undefined:row.cocina_listo,
