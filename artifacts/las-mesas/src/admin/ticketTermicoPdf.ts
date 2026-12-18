@@ -55,26 +55,26 @@ function datosPdf(ticket: DatosTicketBarra): string {
     escribir(der, tam, xDerecha, negrita);
     for (const l of lineas) { escribir(l, tam, margen, negrita); y += tam + 3; }
   };
-  linea('LAS MESAS · CAFÉ & BAR', 12, 'centro', true);
-  linea(ticket.servicio, 15, 'centro', true);
-  linea('Pintor Antonio Padrón, 59 · Las Mesas Bajas', 9);
-  linea('928 896 097', 9);
-  linea('Ticket ' + ticket.referencia + ' · ' + ticket.momento, 9);
-  if (ticket.origen) linea('Origen: ' + ticket.origen, 10);
-  for (const d of ticket.datos ?? []) linea(d.etiqueta + ': ' + d.valor, 9, 'izquierda');
+  linea('LAS MESAS · CAFÉ & BAR', 14, 'centro', true);
+  linea(ticket.servicio, 19, 'centro', true);
+  linea('Pintor Antonio Padrón, 59 · Las Mesas Bajas', 11);
+  linea('928 896 097', 11);
+  linea('Ticket ' + ticket.referencia + ' · ' + ticket.momento, 11);
+  if (ticket.origen) linea('Origen: ' + ticket.origen, 11);
+  for (const d of ticket.datos ?? []) linea(d.etiqueta + ': ' + d.valor, 11, 'izquierda');
   divisor();
-  columnas('Producto / cantidad', 'Importe', 10, true);
+  columnas('Producto / cantidad', 'Importe', 11, true);
   for (const l of ticket.lineas) {
-    columnas(l.cantidad + ' × ' + l.nombre, euros(l.subtotal), 11, true);
-    linea(euros(l.precio) + ' / ud.', 9, 'izquierda');
-    if (l.opciones.length) linea(l.opciones.join(' · '), 9, 'izquierda');
-    if (l.nota) linea('Nota: ' + l.nota, 9, 'izquierda');
+    columnas(l.cantidad + ' × ' + l.nombre, euros(l.subtotal), 13, true);
+    linea(euros(l.precio) + ' / ud.', 11, 'izquierda');
+    if (l.opciones.length) linea(l.opciones.join(' · '), 11, 'izquierda');
+    if (l.nota) linea('Nota: ' + l.nota, 11, 'izquierda');
     y += 3;
   }
   divisor();
-  columnas('TOTAL', euros(ticket.total), 13, true);
-  if (ticket.pago) linea(ticket.pago, 11, 'centro', true);
-  linea('Ticket de pedido · No es factura fiscal', 9);
+  columnas('TOTAL', euros(ticket.total), 16, true);
+  if (ticket.pago) linea(ticket.pago, 13, 'centro', true);
+  linea('Ticket de pedido · No es factura fiscal', 10);
   // Leave room between the footer and the physical cutter on thermal printers.
   const alto = Math.ceil(y + puntos(22));
   const stream = '0 g 0 G\n' + ops.map(op => op(alto)).join('\n') + '\n';

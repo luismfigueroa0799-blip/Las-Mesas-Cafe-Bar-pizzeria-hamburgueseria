@@ -265,14 +265,18 @@ html.dark .barra-page .barra-live.sin-conexion { color: #ffb6ad !important; }
   .barra-ticket-impresion.formato-rollo .barra-factura-dialog{container-type:inline-size}
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja{
     width:100%;max-width:none;margin:0;padding:3mm 4% 22mm;color:#000;
-    font-size:clamp(10pt,4.7cqw,28pt);padding-top:max(3mm,3cqw);padding-bottom:max(22mm,27cqw)
+    font-size:clamp(12.5pt,5.75cqw,35pt);padding-top:max(3mm,3cqw);padding-bottom:max(22mm,27cqw)
   }
-  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja header img{width:2.5em;height:2.5em}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja header img{width:2.05em;height:2.05em}
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja header p,
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja footer p{margin:.2em 0}
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja table{margin:.5em 0 0}
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja :is(th,td){padding:.23em 0}
-  .barra-ticket-impresion.formato-rollo .barra-ticket-total{margin:.5em 0}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja :is(header,footer) p{font-size:.87em}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja :is(th,td):last-child{width:34%;font-weight:750}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja :is(th,td){border-color:#222}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-total{margin:.5em 0;font-size:1.3em;font-weight:800;break-inside:avoid}
+  .barra-ticket-impresion.formato-rollo .barra-ticket-hoja footer strong{font-size:.83em}
   .barra-ticket-impresion.formato-rollo .barra-ticket-hoja footer{break-inside:avoid}
 
   .barra-ticket-impresion.formato-a4 .barra-ticket-hoja{width:100%;max-width:180mm;margin:0 auto;padding:8mm 4mm}
