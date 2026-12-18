@@ -56,8 +56,8 @@ export async function leerJornada(db:DB,fecha:string){
   }
   for(const m of comandas){
     if(m.cancelada_en)continue;
-    if(!m.servida_en)bloqueos.push({origen:'camarero',id:m.id,detalle:`Mesa ${m.mesa}: ${m.lista_para_servir?"lista; falta confirmar que se sirvió.":"todavía no está lista en Barra o Cocina."}`});
-    if(!m.cobrado)bloqueos.push({origen:'camarero',id:m.id,detalle:`Mesa ${m.mesa}: falta registrar el cobro.`});
+    if(!m.servida_en)bloqueos.push({origen:'camarero',id:m.id,detalle:`${m.mesa===null?'Para llevar':`Mesa ${m.mesa}`}: ${m.lista_para_servir?"lista; falta confirmar que se sirvió.":"todavía no está lista en Barra o Cocina."}`});
+    if(!m.cobrado)bloqueos.push({origen:'camarero',id:m.id,detalle:`${m.mesa===null?'Para llevar':`Mesa ${m.mesa}`}: falta registrar el cobro.`});
   }
   const C=cobros.rows.map(r=>({...r,importe_cent:Number(r.importe_cent)}));
   const F=facturas.rows.map(r=>({...r,importe_cent:Number(r.importe_cent)}));
@@ -203,7 +203,7 @@ export async function leerHistorial(db:DB,q:any){
   const enInstante=(campo:string)=>`($1::date is null or ${campo} >= ${fechaDesde}) and ($2::date is null or ${campo} < ${fechaHasta})`;
   const codigos=`left join public.pedidos p on p.id::text = x.referencia and x.origen='pedido'
      left join public.camarero_comandas m on m.id::text = x.referencia and x.origen='camarero'`;
-  const codigo=`coalesce(nullif(p.id_pedido,''),case when m.mesa is not null then 'Mesa '||m.mesa::text end,x.referencia)`;
+  const codigo=`coalesce(nullif(p.id_pedido,''),case when m.id is not null then coalesce('Mesa '||m.mesa::text,'Para llevar') end,x.referencia)`;
   let sql:string;
   if(vista==='facturas'||vista==='cobros'){
     const hechos=vista==='facturas';
@@ -220,9 +220,9 @@ export async function leerHistorial(db:DB,q:any){
         p.fecha as instante,round(p.total::numeric*100)::bigint as importe_cent,p.estado as estado,p.tipo_entrega as tipo
         from public.pedidos p where ${enInstante('p.fecha')}
       union all
-      select 'camarero',m.id::text,'Mesa '||m.mesa::text,m.creada_en,m.total_cent,
+      select 'camarero',m.id::text,coalesce('Mesa '||m.mesa::text,'Para llevar'),m.creada_en,m.total_cent,
         case when m.cancelada_en is not null then 'cancelada' when m.servida_en is not null then 'servida' else 'pendiente' end,
-        'mesa' from public.camarero_comandas m where ${enInstante('m.creada_en')}
+        case when m.mesa is null then 'para_llevar' else 'mesa' end from public.camarero_comandas m where ${enInstante('m.creada_en')}
       order by instante desc,origen,referencia limit $3 offset $4
     ) select x.*,public.fecha_jornada_instante(x.instante)::text as jornada,c.metodo,f.numero as factura
       from movimientos x left join public.jornada_cobros c using (origen,referencia)

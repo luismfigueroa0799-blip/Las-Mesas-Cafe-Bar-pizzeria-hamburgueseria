@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 const cargar = createRequire(import.meta.url);
 export type EstacionComanda = 'cocina' | 'barra';
-type Aviso = { id: string; mesa: number; destinos: EstacionComanda[]; efectivo?:"nuevo"|"cobrar" };
+type Aviso = { id: string; mesa: number|null; destinos: EstacionComanda[]; efectivo?:"nuevo"|"cobrar" };
 export function payloadComanda({id,mesa,efectivo}: Aviso, panel: EstacionComanda) {
   const name = panel === 'barra' ? 'Barra' : 'Cocina';
   if(efectivo)return {
@@ -10,8 +10,8 @@ export function payloadComanda({id,mesa,efectivo}: Aviso, panel: EstacionComanda
     url:'/admin/'+panel+'#cobros',tag:'efectivo-'+efectivo+'-'+id+'-'+panel,
   };
   return {
-    title: 'Nueva comanda · '+name,
-    body: `Mesa ${mesa}. Abre ${name} para ver la comanda.`,
+    title: 'Nueva comanda · '+(mesa===null?'Para llevar':name),
+    body: `${mesa===null?'Para llevar':`Mesa ${mesa}`}. Abre ${name} para ver la comanda.`,
     url: `/admin/${panel}#comandas-camarero`,
     tag: `comanda-camarero-${id}-${panel}`,
   };
@@ -57,7 +57,7 @@ export async function avisarComanda(pool: any, aviso: Aviso, transporte = obtene
   }
 }
 
-type Recogida = {id:string; mesa:number; device_id:string; estacion:EstacionComanda};
+type Recogida = {id:string; mesa:number|null; device_id:string; estacion:EstacionComanda};
 export function validarSuscripcionCamarero(x: any) {
   if(typeof x?.endpoint!=='string'||x.endpoint.length>2048) return null;
   try {
@@ -82,9 +82,9 @@ export async function avisarRecogida(pool:any,aviso:Recogida,transporte=obtenerT
   const destino=aviso.estacion==='cocina'?'la comida en Cocina':'las bebidas en Barra';
   try {
     await transporte().sendNotification(row.subscription,JSON.stringify({
-      title:`Mesa ${aviso.mesa} · Lista para recoger`,
+      title:`${aviso.mesa===null?'Para llevar':`Mesa ${aviso.mesa}`} · Lista para recoger`,
       body:`Recoge ${destino}.`,
-      url:`/camarero?mesa=${aviso.mesa}#comandas-mesa`,
+      url:aviso.mesa===null?'/camarero?servicio=para_llevar#comandas-mesa':`/camarero?mesa=${aviso.mesa}#comandas-mesa`,
       tag:`recoger-${aviso.id}-${aviso.estacion}`,
     }),{vapidDetails:{subject,publicKey,privateKey},TTL:120,urgency:'high',timeout:3000});
     console.info('[comandas] aviso de recogida aceptado por proveedor:',aviso.estacion);

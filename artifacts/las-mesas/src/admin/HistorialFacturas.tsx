@@ -10,7 +10,7 @@ type Fila = { origen:string; referencia:string; codigo:string; jornada:string; i
 const euros = new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
 const hora = new Intl.DateTimeFormat('es-ES',{timeZone:'Atlantic/Canary',dateStyle:'short',timeStyle:'short'});
 const metodos:Record<string,string> = {efectivo:'Efectivo',terminal:'Tarjeta en local',credito_web:'Tarjeta en web'};
-const canales:Record<string,string> = {mesa:'Mesa',delivery:'Domicilio',domicilio:'Domicilio',pickup:'Recogida',recogida:'Recogida',recogida_local:'Recogida',takeaway:'Recogida',local:'Recogida'};
+const canales:Record<string,string> = {mesa:'Mesa',para_llevar:'Para llevar',delivery:'Domicilio',domicilio:'Domicilio',pickup:'Recogida',recogida:'Recogida',recogida_local:'Recogida',takeaway:'Recogida',local:'Recogida'};
 export default function HistorialFacturas(){
   const [vista,setVista]=useState<Vista>('facturas');
   const [desde,setDesde]=useState('');

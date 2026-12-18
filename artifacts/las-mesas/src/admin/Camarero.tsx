@@ -12,7 +12,7 @@ type Panel = 'camarero' | 'barra' | 'cocina' | 'admin';
 type Articulo = {id:string; nombre:string; estacion:'barra'|'cocina'; precioCent:number; categoriaId?:number|null; optionGroups?:OptionGroup[]};
 type ItemTomado = Articulo & {clave:string;cantidad:number;opciones:CartOpcion[];nota:string};
 type DetalleComanda = {opciones?:{nombre:string}[];nota?:string};
-type Comanda = {id:string; mesa:number; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; solo_ticket?:boolean; cobrada?:boolean; ticket_barra?:{ totalCent:number; lineas:{nombre:string;cantidad:number;precioCent?:number;opciones:string[];nota?:string}[] }; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
+type Comanda = {id:string; mesa:number|null; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; solo_ticket?:boolean; cobrada?:boolean; ticket_barra?:{ totalCent:number; lineas:{nombre:string;cantidad:number;precioCent?:number;opciones:string[];nota?:string}[] }; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
 const normalizarCarta=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const categoriaDe=(p:Articulo)=>{
   const id=Number(p.categoriaId);
@@ -24,14 +24,15 @@ const categoriaIcono=(s:string)=>(({ 'Hamburguesas':'🍔','Pizzas':'🍕','Papa
 const mesas=Array.from({length:9},(_,i)=>i+1);
 const euros=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
 const moneda=(n:number)=>euros.format(n/100);
-const mesaLabel=(n:number)=>'Mesa '+String(n).padStart(2,'0');
+const llevar=-1; // local draft key only; the database receives no table for takeaway
+const mesaLabel=(n:number|null)=>n===null||n===llevar?'Para llevar':'Mesa '+String(n).padStart(2,'0');
 const fecha=new Intl.DateTimeFormat('es-ES',{timeZone:'Atlantic/Canary',hour:'2-digit',minute:'2-digit'});
 const listo=(r:Comanda)=>r.cocina_listo!==false&&r.barra_listo!==false;
 const endpoint=(panel:Panel)=>'/api/admin-productos?vista=comandas&panel='+panel;
 const pendingKey='lm-camarero-comanda-por-confirmar-v1';
-type Pendiente={accion:'enviar'; id:string; mesa:number; lineas:{id:string; cantidad:number; optionIds?:string[]; nota?:string}[]};
+type Pendiente={accion:'enviar'; id:string; mesa:number|null; servicio?:'para_llevar'; lineas:{id:string; cantidad:number; optionIds?:string[]; nota?:string}[]};
 function leerPendiente():Pendiente|null{
-  try{const x=JSON.parse(localStorage.getItem(pendingKey)||'null');return x?.accion==='enviar'&&mesas.includes(x.mesa)&&Array.isArray(x.lineas)?x:null;}catch{return null;}
+  try{const x=JSON.parse(localStorage.getItem(pendingKey)||'null');return x?.accion==='enviar'&&(mesas.includes(x.mesa)||(x.mesa===null&&x.servicio==='para_llevar'))&&Array.isArray(x.lineas)?x:null;}catch{return null;}
 }
 function persistirPendiente(x:Pendiente|null){
   try{if(x)localStorage.setItem(pendingKey,JSON.stringify(x));else localStorage.removeItem(pendingKey);}catch{/* dentro de la sesión permanece en memoria */}
@@ -46,7 +47,7 @@ async function request(path:string,body?:unknown){
   if(!res.ok)throw new ErrorComanda(data.error||'No se pudo completar la operación.',res.status);
   return data;
 }
-type AvisoMesa={id:string;mesa:number;intervalo:number};
+type AvisoMesa={id:string;mesa:number|null;intervalo:number};
 function AvisosCobroComanda({avisos,sonoro=false}:{avisos:AvisoMesa[];sonoro?:boolean}){
   const audio=useRef<AudioContext|null>(null);
   const [activo,setActivo]=useState(false),[error,setError]=useState(false);
@@ -68,7 +69,7 @@ function AvisosCobroComanda({avisos,sonoro=false}:{avisos:AvisoMesa[];sonoro?:bo
     ultimo.current=new Map(avisos.map(x=>[x.id,x.intervalo]));
   },[activo,clave,avisos]);
   useEffect(()=>()=>{const ctx=audio.current;if(ctx&&ctx.state!=='closed')void ctx.close().catch(()=>{});},[]);
-  const mesasPendientes=[...new Set(avisos.map(x=>x.mesa))].sort((a,b)=>a-b);
+  const mesasPendientes=[...new Set(avisos.map(x=>x.mesa))].sort((a,b)=>(a??10)-(b??10));
   async function activar(){
     try{
       const ctx=audio.current??new AudioContext();audio.current=ctx;
@@ -147,7 +148,7 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     const nuevas=rows.filter(r=>!vistos.has(r.id)&&!r.solo_ticket);
     nuevas.forEach(r=>vistos.add(r.id));
     if(!nuevas.length)return;
-    setNueva(nuevas.length===1?`Nueva comanda de la mesa ${nuevas[0].mesa}`:`${nuevas.length} comandas nuevas`);
+    setNueva(nuevas.length===1?`Nueva comanda · ${mesaLabel(nuevas[0].mesa)}`:`${nuevas.length} comandas nuevas`);
     onNueva?.();
     if(temporizador.current)window.clearTimeout(temporizador.current);
     temporizador.current=window.setTimeout(()=>setNueva(''),12000);
@@ -174,15 +175,15 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     : visibles.filter(r=>panel==='barra'?r.barra_listo===false:r.cocina_listo===false).length;
   return <div hidden={oculto}><section ref={seccion} id="comandas-camarero" className={`cm-panel ${independiente?'cm-pagina':''}`} aria-label="Comandas de camarero">
     {independiente&&<a href="/admin/inventario">Volver a Administración</a>}
-    <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>{panel==='admin'?'Comandas de camarero':'Mesas · Comandas de camarero'}</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : pendientes ? <strong>{pendientes} {pendientes===1?'pendiente':'pendientes'}</strong> : 'Sin comandas pendientes'}</p></div>
+    <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>{panel==='admin'?'Comandas de camarero':'Mesas y para llevar · Comandas de camarero'}</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : pendientes ? <strong>{pendientes} {pendientes===1?'pendiente':'pendientes'}</strong> : 'Sin comandas pendientes'}</p></div>
       <button type="button" className="cm-alt" onClick={()=>void refresh()}>Actualizar</button></div>
     {!gestion&&panel!=='admin'&&<AvisosCobroComanda avisos={error?[]:avisosCobro} sonoro />}
     {cobrando&&<fieldset disabled={busy} className="cm-ronda"><legend>{mesaLabel(cobrando.mesa)} · {moneda(cobrando.ticket_barra?.totalCent??0)}</legend>
       <label>Método <select value={metodo} onChange={e=>setMetodo(e.target.value)}><option value="efectivo">Efectivo</option><option value="terminal">Terminal externo</option></select></label>
-      <label><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Ya servimos la mesa y recibimos el importe completo.</label>
+      <label><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> {cobrando.mesa===null?'Ya entregamos el pedido y recibimos el importe completo.':'Ya servimos la mesa y recibimos el importe completo.'}</label>
       <button type="button" className="cm-alt" onClick={()=>setCobrando(null)}>Cancelar</button> <button type="button" className="cm-primary" disabled={!confirmado} onClick={()=>void confirmarCobro()}>Registrar cobro</button>
     </fieldset>}
-    {panel==='admin'&&<div className="cm-mesas">{mesas.map(n=><div className="cm-mesa" key={n}><strong>{mesaLabel(n)}</strong><small>{moneda(rows.filter(x=>x.mesa===n).reduce((a,r)=>a+r.total_cent,0))}</small></div>)}</div>}
+    {panel==='admin'&&<div className="cm-mesas">{[...mesas,null].map(n=><div className="cm-mesa" key={n??"para-llevar"}><strong>{mesaLabel(n)}</strong><small>{moneda(rows.filter(x=>x.mesa===n).reduce((a,r)=>a+r.total_cent,0))}</small></div>)}</div>}
     {panel!=='admin'&&<div role="status" aria-live="polite">{nueva&&<p className="cm-aviso">{nueva}</p>}</div>}
     {(error||aviso)&&<p role="status" className="cm-error">{aviso||error}</p>}
     {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>No hay comandas de camarero en esta jornada.</p>:
@@ -234,7 +235,7 @@ function TomarComanda({demo=false}:{demo?:boolean}){
   const filasDemo=useRef<Comanda[]>([]);
   const enviar=useCallback(async (path:string,body?:unknown)=>{
     if(!demo)return request(path,body);
-    if(path.includes('catalogo=1'))return {catalogo:catalogoDemo};
+    if(path.includes('catalogo=1'))return {catalogo:catalogoDemo,paraLlevarDisponible:true};
     if(!body)return {comandas:filasDemo.current};
     const b=body as Pendiente;
     if(b.accion==='enviar'&&!filasDemo.current.some(r=>r.id===b.id)){
@@ -250,8 +251,10 @@ function TomarComanda({demo=false}:{demo?:boolean}){
   const {rows,error,cargando,refresh,avisosCobro}=useComandas('camarero',enviar);
   const [pending,setPending]=useState<Pendiente|null>(()=>demo?null:leerPendiente());
   const [mesa,setMesa]=useState(()=>{
-    const destino=Number(new URLSearchParams(location.search).get('mesa'));
-    return demo?(mesas.includes(destino)?destino:0):leerPendiente()?.mesa??(mesas.includes(destino)?destino:0);
+    const params=new URLSearchParams(location.search);
+    const destino=Number(params.get('mesa'));
+    const guardada=demo?null:leerPendiente();
+    return guardada?(guardada.mesa??llevar):params.get('servicio')==='para_llevar'?llevar:mesas.includes(destino)?destino:0;
   });
   const rondasSeccion=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
@@ -259,6 +262,7 @@ function TomarComanda({demo=false}:{demo?:boolean}){
       rondasSeccion.current?.scrollIntoView({block:'start'});
     }
   },[cargando,demo]);
+  const [paraLlevarDisponible,setParaLlevarDisponible]=useState(false);
   const [drafts,setDrafts]=useState<Record<number,ItemTomado[]>>({}),[catalogo,setCatalogo]=useState<Articulo[]>([]),[buscar,setBuscar]=useState(''),[categoriaActiva,setCategoriaActiva]=useState<string|null>(null);
   const categoriasRef=useRef<HTMLHeadingElement>(null), productosRef=useRef<HTMLHeadingElement>(null);
   const enfocar=(ref:typeof categoriasRef)=>requestAnimationFrame(()=>ref.current?.focus());
@@ -266,7 +270,7 @@ function TomarComanda({demo=false}:{demo?:boolean}){
   const [aviso,setAviso]=useState(''),[busy,setBusy]=useState(false),[errorCarta,setErrorCarta]=useState('');
   const locked=useRef(false);
   const carta=useCallback(async()=>{
-    try{const r=await enviar(endpoint('camarero')+'&catalogo=1');setCatalogo(r.catalogo||[]);setErrorCarta('');}
+    try{const r=await enviar(endpoint('camarero')+'&catalogo=1');setCatalogo(r.catalogo||[]);setParaLlevarDisponible(r.paraLlevarDisponible===true);setErrorCarta('');}
     catch(e){setErrorCarta(e instanceof Error?e.message:'No se pudo cargar la carta.');}
   },[enviar]);
   useEffect(()=>{void carta();},[carta]);
@@ -277,15 +281,15 @@ function TomarComanda({demo=false}:{demo?:boolean}){
   const totalLinea=(p:ItemTomado)=>p.cantidad*(p.precioCent+p.opciones.reduce((a,o)=>a+Math.round(o.extraPrice*100),0));
   const subtotal=items.reduce((s,p)=>s+totalLinea(p),0);
   const guardarPendiente=(x:Pendiente|null)=>{if(!demo)persistirPendiente(x);};
-  const abiertas=rows.filter(r=>r.mesa===mesa);
+  const abiertas=rows.filter(r=>r.mesa===(mesa===llevar?null:mesa));
   async function submit(){
     if(locked.current||!mesa||!pending&&!items.length)return;
     locked.current=true;setBusy(true);setAviso('');
-    const payload:Pendiente=pending??{accion:'enviar',id:crypto.randomUUID(),mesa,lineas:items.map(x=>({id:x.id,cantidad:x.cantidad,optionIds:x.opciones.map(o=>o.optionId),nota:x.nota}))};
+    const payload:Pendiente=pending??{accion:'enviar',id:crypto.randomUUID(),mesa:mesa===llevar?null:mesa,...(mesa===llevar?{servicio:'para_llevar' as const}:{}),lineas:items.map(x=>({id:x.id,cantidad:x.cantidad,optionIds:x.opciones.map(o=>o.optionId),nota:x.nota}))};
     setPending(payload);guardarPendiente(payload);
     try{
       await enviar(endpoint('camarero'),payload);
-      setPending(null);guardarPendiente(null);setDrafts(d=>({...d,[payload.mesa]:[]}));setAviso(demo?'Comanda simulada. Mira los detalles abajo.':'Comanda enviada a los paneles correspondientes.');
+      setPending(null);guardarPendiente(null);setDrafts(d=>({...d,[payload.mesa??llevar]:[]}));setAviso(demo?'Comanda simulada. Mira los detalles abajo.':'Comanda enviada a los paneles correspondientes.');
       await refresh();
     }catch(e){
       if(e instanceof ErrorComanda&&e.status>=400&&e.status<500){
@@ -316,15 +320,17 @@ function TomarComanda({demo=false}:{demo?:boolean}){
     setDrafts(prev=>({...prev,[mesa]:(prev[mesa]??[]).map(x=>x.clave===clave?{...x,cantidad:x.cantidad-1}:x).filter(x=>x.cantidad>0)}));
   }
   return <main className="cm-pagina cm-panel">
-    <header className="cm-head"><div><small>LAS MESAS · CAMARERO</small><h1>{mesa?mesaLabel(mesa):'Elige mesa'}</h1></div>{!demo&&<InstalarPanel panel="camarero" className="cm-alt" />}</header>
+    <header className="cm-head"><div><small>LAS MESAS · CAMARERO</small><h1>{mesa?mesaLabel(mesa):'Elige mesa o para llevar'}</h1></div>{!demo&&<InstalarPanel panel="camarero" className="cm-alt" />}</header>
     {demo?<p className="cm-aviso">Prueba aislada: no envía pedidos ni avisos reales.</p>:<><AvisosRecogida /><AvisosCobroComanda avisos={error?[]:avisosCobro} /></>}
     {(aviso||error)&&<p role="status" className="cm-aviso">{aviso||error}</p>}
-    {!mesa?<div className="cm-mesas" aria-label="Nueve mesas">{mesas.map(n=>{
-      const lista=rows.some(r=>r.mesa===n&&!r.servida_en&&listo(r));
-      const rondas=rows.filter(r=>r.mesa===n);
-      return <button className="cm-mesa" type="button" key={n} onClick={()=>{setMesa(n);setCategoriaActiva(null);setBuscar('');setAviso('');enfocar(categoriasRef);}}><strong>{mesaLabel(n)}</strong><small>{lista?'Lista para servir':rondas.length?`${rondas.length} ronda(s)`:'Sin comandas tuyas'}</small></button>;
+    {!mesa?<div className="cm-mesas" aria-label="Mesas y para llevar">{[...mesas,llevar].map(n=>{
+      const mesaPedido=n===llevar?null:n;
+      const lista=rows.some(r=>r.mesa===mesaPedido&&!r.servida_en&&listo(r));
+      const rondas=rows.filter(r=>r.mesa===mesaPedido);
+      const desactivado=n===llevar&&!paraLlevarDisponible;
+      return <button className={'cm-mesa'+(n===llevar?' cm-mesa-llevar':'')} type="button" key={n} disabled={desactivado} onClick={()=>{setMesa(n);setCategoriaActiva(null);setBuscar('');setAviso('');enfocar(categoriasRef);}}><strong>{mesaLabel(n)}</strong><small>{desactivado?'Pendiente de habilitar':lista?(n===llevar?'Listo para entregar':'Lista para servir'):rondas.length?`${rondas.length} comanda(s)`:'Sin comandas tuyas'}</small></button>;
     })}</div>:<>
-      <div className="cm-head"><button type="button" className="cm-alt" disabled={busy||!!pending} onClick={()=>{setMesa(0);setCategoriaActiva(null);setBuscar('');setAviso('');}}>Cambiar mesa</button><button type="button" className="cm-alt" onClick={()=>void carta()}>Actualizar carta</button></div>
+      <div className="cm-head"><button type="button" className="cm-alt" disabled={busy||!!pending} onClick={()=>{setMesa(0);setCategoriaActiva(null);setBuscar('');setAviso('');}}>{mesa===llevar?'Cambiar servicio':'Cambiar mesa'}</button><button type="button" className="cm-alt" onClick={()=>void carta()}>Actualizar carta</button></div>
       {errorCarta&&<p className="cm-error">{errorCarta}</p>}
       {categoriaActiva&&<button type="button" className="cm-alt cm-categorias-volver" onClick={()=>{setCategoriaActiva(null);setBuscar('');enfocar(categoriasRef);}}>← Categorías</button>}
       <label className="cm-buscar">{categoriaActiva?'Buscar en esta categoría':'Buscar en toda la carta'} <input type="search" value={buscar} onChange={e=>setBuscar(e.target.value)} placeholder="Pizza, cerveza…" /></label>
@@ -341,7 +347,7 @@ function TomarComanda({demo=false}:{demo?:boolean}){
       {!!items.length&&<section className="cm-productos"><h2>Comanda por enviar</h2><ul>{items.map(x=><li key={x.clave}><div><strong>{x.cantidad} × {x.nombre}</strong><small>{[...x.opciones.map(o=>o.optionName),x.nota&&'Nota: '+x.nota].filter(Boolean).join(' · ')}</small><small>{moneda(totalLinea(x))}</small></div><button className="cm-alt" disabled={busy||!!pending} type="button" onClick={()=>quitar(x.clave)} aria-label={'Quitar una unidad de '+x.nombre}>−</button></li>)}</ul></section>}
       {personalizar&&<ProductOptionsModal product={{id:personalizar.id,name:personalizar.nombre,price:moneda(personalizar.precioCent),optionGroups:personalizar.optionGroups}} onClose={()=>setPersonalizar(null)} onAdd={(ops,nota,n)=>{agregar(personalizar,ops,nota,n);setPersonalizar(null);}} />}
       <div className="cm-envio"><div><strong>{pending?'Envío pendiente':moneda(subtotal)}</strong><small>{pending?'Reintento seguro':items.reduce((a,x)=>a+x.cantidad,0)+' uds. · Sin cobro'}</small></div><button className="cm-primary" type="button" disabled={busy||(!pending&&!items.length)||!!error} onClick={()=>void submit()}>{busy?'Un momento…':pending?'Reintentar envío':'Enviar comanda'}</button></div>
-      <h2 id="comandas-mesa" ref={rondasSeccion}>Comandas de esta mesa</h2>
+      <h2 id="comandas-mesa" ref={rondasSeccion}>{mesa===llevar?'Comandas para llevar':'Comandas de esta mesa'}</h2>
       {cargando&&<p>Cargando…</p>}
       <div className="cm-rondas">{abiertas.map(r=><Ronda key={r.id} row={r} panel="camarero" busy={busy} onAction={r=>void marcar(r)} />)}</div>
     </>}

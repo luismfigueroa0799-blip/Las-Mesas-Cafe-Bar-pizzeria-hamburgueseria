@@ -102,7 +102,7 @@ export async function prepararTablasCamarero(): Promise<void> {
         )`);
         await cx.query(`create table if not exists public.camarero_comandas (
           id uuid primary key, device_id text not null references public.camarero_devices(device_id),
-          mesa smallint not null check (mesa between 1 and 9),
+          mesa smallint check (mesa between 1 and 9),
           lineas jsonb not null, total_cent integer not null check (total_cent > 0),
           cocina_listo boolean, barra_listo boolean, servida_en timestamptz,
           creada_en timestamptz not null default now(),

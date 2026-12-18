@@ -51,12 +51,16 @@ async function opcionesCatalogo(pool: any, rows: any[]) {
   }
   return grupos;
 }
+async function permitirParaLlevar(pool:any): Promise<boolean>{
+  const r=await pool.query("select not attnotnull as disponible from pg_attribute where attrelid=to_regclass('public.camarero_comandas') and attname='mesa' and not attisdropped");
+  return r.rows[0]?.disponible===true;
+}
 const gruposProducto = (p:any, grupos:Map<string,any>) =>
   (Array.isArray(p.grupos)?p.grupos:[]).map((id:unknown)=>grupos.get(String(id))).filter(Boolean);
 
-export async function insertarComanda(pool: any, device: string, id: string, mesa: number, items: Map<string,Linea>) {
+export async function insertarComanda(pool: any, device: string, id: string, mesa: number|null, items: Map<string,Linea>) {
   const previo = await pool.query('select device_id, mesa, lineas from public.camarero_comandas where id=$1', [id]);
-  const coincide = (r: any) => r?.device_id === device && Number(r.mesa) === mesa && Array.isArray(r.lineas)
+  const coincide = (r: any) => r?.device_id === device && (r.mesa===null?null:Number(r.mesa)) === mesa && Array.isArray(r.lineas)
     && r.lineas.length === items.size && new Set(r.lineas.map((l:any)=>claveLinea({id:l.id,cantidad:l.cantidad,optionIds:l.optionIds??[],nota:l.nota??''}))).size===items.size
     && r.lineas.every((l: any) => items.get(claveLinea({id:l.id,cantidad:l.cantidad,optionIds:l.optionIds??[],nota:l.nota??''}))?.cantidad===l.cantidad);
   if (previo.rows.length) return coincide(previo.rows[0]) ? 'ok' : 'conflicto';
@@ -140,7 +144,7 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         const r=await pool.query(`select p.id::text as id,p.name,p.price,p.category_id,to_jsonb(p)->'option_group_ids' as grupos
           from public.products p where p.is_available is distinct from false and p.price > 0 order by p.category_id nulls last,p.name`);
         const grupos=await opcionesCatalogo(pool,r.rows);
-        return send(200,{catalogo:r.rows.map((x:any)=>({id:x.id,nombre:x.name,categoriaId:x.category_id,precioCent:Math.round(Number(x.price)*100),estacion:estacion(x.category_id,x.name),optionGroups:gruposProducto(x,grupos)}))});
+        return send(200,{paraLlevarDisponible:process.env.VERCEL_ENV!=='preview'&&await permitirParaLlevar(pool),catalogo:r.rows.map((x:any)=>({id:x.id,nombre:x.name,categoriaId:x.category_id,precioCent:Math.round(Number(x.price)*100),estacion:estacion(x.category_id,x.name),optionGroups:gruposProducto(x,grupos)}))});
       }
       const col=panel==='cocina'?'cocina_listo':panel==='barra'?'barra_listo':null;
       const filtroEstacion = panel==='barra'?'and (barra_listo is not null or (barra_listo is null and cocina_listo is true))':col?'and '+col+' is not null':'';
@@ -151,7 +155,7 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         ${panel==='camarero'?'and device_id=$1':''}
         ${filtroEstacion} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
       let cobros:Set<string>|null=null;
-      let avisosCobro:{id:string;mesa:number;intervalo:number}[]=[];
+      let avisosCobro:{id:string;mesa:number|null;intervalo:number}[]=[];
       if(panel!=='admin'||r.rows.length){
         try {
           const schema=await pool.query("select to_regclass('public.jornada_cobros') as tabla");
@@ -229,11 +233,15 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
     }
     if(panel==='camarero'&&b.accion==='enviar'){
       const items=lineasValidas(b.lineas);
-      if(!esMesa(b.mesa)||!items)return send(400,{error:'Comprueba la mesa y los productos.'});
-      const result=await insertarComanda(pool,device!,b.id,b.mesa,items);
+      const paraLlevar=b.servicio==='para_llevar'&&b.mesa===null;
+      if(!items||(!paraLlevar&&(!esMesa(b.mesa)||b.servicio!==undefined)))return send(400,{error:'Comprueba el servicio y los productos.'});
+      if(paraLlevar&&process.env.VERCEL_ENV==='preview')return send(403,{error:'En la vista de prueba no se envían comandas reales para llevar.'});
+      if(paraLlevar&&!await permitirParaLlevar(pool))return send(409,{error:'Para llevar todavía no está habilitado en la base de datos.'});
+      const mesa:number|null=paraLlevar?null:b.mesa;
+      const result=await insertarComanda(pool,device!,b.id,mesa,items);
       if (typeof result === 'object') {
         // Notificar solo una vez, después de guardar. Un fallo del proveedor no invalida el pedido.
-        try { await deps.avisar?.(pool,{id:b.id,mesa:b.mesa,destinos:result.destinos}); }
+        try { await deps.avisar?.(pool,{id:b.id,mesa,destinos:result.destinos}); }
         catch { console.warn('[comandas] no se pudo entregar el aviso de la nueva comanda'); }
         return send(200,{ok:true});
       }

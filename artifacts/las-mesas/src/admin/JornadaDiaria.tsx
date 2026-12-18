@@ -1,7 +1,7 @@
 import { tipoPedido } from '../../api/_pedido-operativo';
 import { useEffect, useRef, useState } from 'react';
 import './jornada-diaria.css';
-type Movimiento={efectivo?:boolean;id:string;mesa?:number;codigo?:string;fecha:string;estado?:string;estado_cocina?:string;tipo_entrega?:string;
+type Movimiento={efectivo?:boolean;id:string;mesa?:number|null;codigo?:string;fecha:string;estado?:string;estado_cocina?:string;tipo_entrega?:string;
   lista_para_servir?:boolean;servida_en?:string;cancelada_en?:string;total_cent:number;cobrado:boolean;motivo?:string};
 type Cobro={origen:string;referencia:string;cobrado_en:string;metodo:string;importe_cent:number;factura?:string};
 type Factura={numero:string;origen:string;referencia:string;registrada_en:string;importe_cent:number};
@@ -19,6 +19,7 @@ const pagado=(s?:string)=>['paid','pagado'].includes((s??'').trim().toLowerCase(
 const finalizado=(s?:string)=>['servido','entregado'].includes(s??'');
 const cerradoSinPago=(s?:string)=>['cancelado','cancelada','caducado','expirado','expired','canceled','cancelled','fallido','failed'].includes((s??'').trim().toLowerCase());
 const metodos:Record<string,string>={efectivo:'Efectivo',terminal:'Terminal externo',credito_web:'Pago web registrado'};
+const servicioComanda=(p:Movimiento)=>p.mesa===null?'Para llevar':p.mesa?`Mesa ${p.mesa}`:'Comanda';
 const servicio=(p:Movimiento)=>p.tipo_entrega==='recogida'?'Recogida en local':p.tipo_entrega==='domicilio'?'Domicilio':p.mesa?`Mesa ${p.mesa}`:p.tipo_entrega==='mesa'?'Mesa':'Tipo sin indicar';
 const api='/api/admin-productos?vista=jornada';
 
@@ -50,8 +51,9 @@ function CifraAnimada({ valor, moneda = false }: { valor: number; moneda?: boole
 
 function ResumenVentas({ datos }: { datos: Datos }) {
   const franjas = new Map<string, number>();
-  const servicios = new Map<string, number>([['Mesa', 0], ['Recogida en local', 0], ['Domicilio', 0]]);
+  const servicios = new Map<string, number>([['Mesa', 0], ['Recogida en local', 0], ['Para llevar', 0], ['Domicilio', 0]]);
   const pedidos = new Map(datos.pedidos.map(p => [String(p.id), p]));
+  const comandas = new Map(datos.comandas.map(m => [m.id, m]));
   const hora = new Intl.DateTimeFormat('es-ES', { timeZone: 'Atlantic/Canary', hour: '2-digit', hourCycle: 'h23' });
   for (const cobro of datos.cobros) {
     const fechaCobro = new Date(cobro.cobrado_en);
@@ -60,8 +62,8 @@ function ResumenVentas({ datos }: { datos: Datos }) {
       franjas.set(etiqueta, (franjas.get(etiqueta) ?? 0) + cobro.importe_cent);
     }
     const pedido = pedidos.get(String(cobro.referencia));
-    const servicioCobrado = cobro.origen==='camarero'?'mesa':tipoPedido({mesa:pedido?.mesa,tipoEntrega:pedido?.tipo_entrega});
-    const tipo = servicioCobrado==='mesa'?'Mesa':servicioCobrado==='domicilio'?'Domicilio':servicioCobrado==='recogida'?'Recogida en local':'Otros';
+    const servicioCobrado = cobro.origen==='camarero'?(comandas.get(String(cobro.referencia))?.mesa===null?'para_llevar':'mesa'):tipoPedido({mesa:pedido?.mesa??undefined,tipoEntrega:pedido?.tipo_entrega});
+    const tipo = servicioCobrado==='para_llevar'?'Para llevar':servicioCobrado==='mesa'?'Mesa':servicioCobrado==='domicilio'?'Domicilio':servicioCobrado==='recogida'?'Recogida en local':'Otros';
     servicios.set(tipo, (servicios.get(tipo) ?? 0) + cobro.importe_cent);
   }
   const puntos = [...franjas].sort(([a], [b]) => a.localeCompare(b));
@@ -206,7 +208,7 @@ export default function JornadaDiaria(){
       <h2>Comandas de camarero</h2>
       {!datos.comandas.length&&<p>Aún no hay comandas de camarero en esta jornada.</p>}
       <ul className="jornada-lista">{datos.comandas.map(m=><li key={m.id} tabIndex={-1} id={'jornada-camarero-'+m.id}>
-        <strong>Mesa {m.mesa} · {reloj(m.fecha)} · {dinero(m.total_cent)}</strong>
+        <strong>{servicioComanda(m)} · {reloj(m.fecha)} · {dinero(m.total_cent)}</strong>
         <span>{m.cancelada_en?'Cancelada: '+m.motivo:m.servida_en?'Servida':m.lista_para_servir?'Lista para servir':'En preparación'}{m.cobrado?' · Cobrada':''}</span>
         {!enCerrado&&!m.cancelada_en&&!m.servida_en&&m.lista_para_servir&&<button disabled={guardando} onClick={()=>abrirModal({tipo:'servir_comanda',ref:m})}>Marcar servida</button>}
          {!enCerrado&&!m.cancelada_en&&!m.cobrado&&<div>{m.servida_en
@@ -242,8 +244,8 @@ export default function JornadaDiaria(){
       {modal.tipo==='cancelar'&&<><p>Esto no reembolsa ni anula ningún pago. Si el pedido es web y después se confirma un pago, la jornada quedará en revisión.</p>
         <label>Motivo <textarea maxLength={240} value={motivo} onChange={e=>setMotivo(e.target.value)} /></label>
         <label className="jornada-check"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Comprobé que no se cobró y no se realizó.</label></>}
-      {modal.tipo==='servir_comanda'&&<label className="jornada-check"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Ya servimos la comanda de Mesa {modal.ref.mesa}. Esto no registra ningún cobro.</label>}
-      {modal.tipo==='cobrar_comanda'&&<><p>Mesa {modal.ref.mesa}: {dinero(modal.ref.total_cent)}. Registrar aquí no cobra al cliente.</p>
+      {modal.tipo==='servir_comanda'&&<label className="jornada-check"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> {modal.ref.mesa===null?'Ya entregamos la comanda para llevar.':`Ya servimos la comanda de ${servicioComanda(modal.ref)}.`} Esto no registra ningún cobro.</label>}
+      {modal.tipo==='cobrar_comanda'&&<><p>{servicioComanda(modal.ref)}: {dinero(modal.ref.total_cent)}. Registrar aquí no cobra al cliente.</p>
         <label>Método <select value={metodo} onChange={e=>setMetodo(e.target.value)}><option value="efectivo">Efectivo</option><option value="terminal">Terminal externo</option></select></label>
         <label className="jornada-check"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Ya recibí el importe completo.</label></>}
       {modal.tipo==='factura'&&<><p>Introduce la referencia de una factura que ya esté emitida. No se creará un documento fiscal nuevo.</p>
