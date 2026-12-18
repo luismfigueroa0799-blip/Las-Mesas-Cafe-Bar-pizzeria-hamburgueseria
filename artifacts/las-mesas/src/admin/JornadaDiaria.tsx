@@ -2,7 +2,7 @@ import { tipoPedido } from '../../api/_pedido-operativo';
 import { useEffect, useRef, useState } from 'react';
 import './jornada-diaria.css';
 type Movimiento={efectivo?:boolean;id:string;mesa?:number;codigo?:string;fecha:string;estado?:string;estado_cocina?:string;tipo_entrega?:string;
-  servida_en?:string;cancelada_en?:string;total_cent:number;cobrado:boolean;motivo?:string};
+  lista_para_servir?:boolean;servida_en?:string;cancelada_en?:string;total_cent:number;cobrado:boolean;motivo?:string};
 type Cobro={origen:string;referencia:string;cobrado_en:string;metodo:string;importe_cent:number;factura?:string};
 type Factura={numero:string;origen:string;referencia:string;registrada_en:string;importe_cent:number};
 type Datos={
@@ -11,7 +11,7 @@ type Datos={
   historial:{fecha:string;estado:string}[];bloqueos:{origen:string;id:string;detalle:string}[];
   resumen:{pendienteEfectivo:number;comandas:number;cobrado:number;facturado:number;efectivo:number;terminal:number;online:number;sinFactura:number};
 };
-type Accion={tipo:'cerrar'}|{tipo:'cobrar_comanda';ref:Movimiento}|{tipo:'cancelar';ref:Movimiento;origen:'camarero'|'pedido'}|{tipo:'factura';ref:Cobro};
+type Accion={tipo:'cerrar'}|{tipo:'servir_comanda';ref:Movimiento}|{tipo:'cobrar_comanda';ref:Movimiento}|{tipo:'cancelar';ref:Movimiento;origen:'camarero'|'pedido'}|{tipo:'factura';ref:Cobro};
 const fmt=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
 const dinero=(n:number)=>fmt.format(n/100);
 const reloj=(d:string)=>new Intl.DateTimeFormat('es-ES',{timeZone:'Atlantic/Canary',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(d));
@@ -116,7 +116,7 @@ export default function JornadaDiaria(){
     return()=>{vigente.current=false;peticion.current?.abort();};
   },[]);
   useEffect(() => {
-    if (!fecha || fecha !== datos?.hoy || datos?.dia?.estado !== 'abierta') return;
+    if (!fecha || fecha !== datos?.hoy || !['abierta','revisar'].includes(datos?.dia?.estado??'')) return;
     const control = new AbortController();
     let consultando = false;
     const reloj = window.setInterval(async () => {
@@ -166,6 +166,7 @@ export default function JornadaDiaria(){
   function confirmar(){
     if(!modal)return;
     if(modal.tipo==='cerrar'){void guardar({accion:'cerrar'});return;}
+    if(modal.tipo==='servir_comanda'&&confirmado){void guardar({accion:'servir_comanda',id:modal.ref.id,confirmado});return;}
     if(modal.tipo==='cobrar_comanda'&&confirmado){void guardar({accion:'cobrar_comanda',id:modal.ref.id,metodo,confirmado});return;}
     if(modal.tipo==='cancelar'&&confirmado){void guardar({accion:'cancelar',id:modal.ref.id,origen:modal.origen,motivo,confirmado});return;}
     if(modal.tipo==='factura'){
@@ -193,7 +194,7 @@ export default function JornadaDiaria(){
       {datos.dia&&<p>Apertura: {reloj(datos.dia.abierta_en)}{datos.dia.cerrada_en?' · Último cierre: '+reloj(datos.dia.cerrada_en):''}</p>}
       {!datos.dia&&datos.fecha===datos.hoy&&<button disabled={guardando} onClick={()=>void guardar({accion:'abrir'})}>Abrir día</button>}
       {!enCerrado&&datos.dia&&<button disabled={guardando||!!datos.bloqueos.length} onClick={()=>abrirModal({tipo:'cerrar'})}>Cerrar día</button>}
-      {datos.bloqueos.length>0&&<div><h2>Qué falta para cerrar</h2><ul>{datos.bloqueos.map((b,i)=><li key={b.origen+b.id+i}>{b.detalle}</li>)}</ul></div>}
+      {datos.bloqueos.length>0&&<div><h2>Qué falta para cerrar</h2><ul>{datos.bloqueos.map((b,i)=><li key={b.origen+b.id+i}>{b.detalle}{' '}<button type="button" onClick={()=>{setPestaña('movimientos');requestAnimationFrame(()=>document.getElementById('jornada-'+b.origen+'-'+b.id)?.focus());}}>Ver movimiento</button></li>)}</ul></div>}
     </section>
     <ResumenVentas datos={datos} />
     {datos.resumen.pendienteEfectivo>0&&<p role="status"><strong>Por cobrar en barra: {dinero(datos.resumen.pendienteEfectivo)} en efectivo</strong> (fuera del total cobrado)</p>}
@@ -204,16 +205,17 @@ export default function JornadaDiaria(){
     {pestaña==='movimientos'&&<section className="jornada-tarjeta">
       <h2>Comandas de camarero</h2>
       {!datos.comandas.length&&<p>Aún no hay comandas de camarero en esta jornada.</p>}
-      <ul className="jornada-lista">{datos.comandas.map(m=><li key={m.id}>
+      <ul className="jornada-lista">{datos.comandas.map(m=><li key={m.id} tabIndex={-1} id={'jornada-camarero-'+m.id}>
         <strong>Mesa {m.mesa} · {reloj(m.fecha)} · {dinero(m.total_cent)}</strong>
-        <span>{m.cancelada_en?'Cancelada: '+m.motivo:m.servida_en?'Servida':'Pendiente de servir'}{m.cobrado?' · Cobrada':''}</span>
-        {!enCerrado&&!m.cancelada_en&&!m.cobrado&&<div>{m.servida_en
+        <span>{m.cancelada_en?'Cancelada: '+m.motivo:m.servida_en?'Servida':m.lista_para_servir?'Lista para servir':'En preparación'}{m.cobrado?' · Cobrada':''}</span>
+        {!enCerrado&&!m.cancelada_en&&!m.servida_en&&m.lista_para_servir&&<button disabled={guardando} onClick={()=>abrirModal({tipo:'servir_comanda',ref:m})}>Marcar servida</button>}
+         {!enCerrado&&!m.cancelada_en&&!m.cobrado&&<div>{m.servida_en
           ?<button disabled={guardando} onClick={()=>abrirModal({tipo:'cobrar_comanda',ref:m})}>Registrar cobro recibido</button>
           :<button disabled={guardando} onClick={()=>abrirModal({tipo:'cancelar',ref:m,origen:'camarero'})}>Cancelar comanda</button>}</div>}
       </li>)}</ul>
       <h2>Pedidos de la web</h2>
       {!datos.pedidos.length&&<p>Aún no hay pedidos de la web en esta jornada.</p>}
-      <ul className="jornada-lista">{datos.pedidos.map(m=><li key={m.id}>
+      <ul className="jornada-lista">{datos.pedidos.map(m=><li key={m.id} tabIndex={-1} id={'jornada-pedido-'+m.id}>
         <strong>{m.codigo||m.id} · {servicio(m)} · {dinero(m.total_cent)}</strong>
         <span>{m.efectivo && m.cobrado && "Efectivo recibido. "}{pagado(m.estado)?(finalizado(m.estado_cocina)?'Pagado y terminado':'Pagado · falta terminar'):m.motivo?'No realizado: '+m.motivo:cerradoSinPago(m.estado)?'Sin cobro · cerrado' :m.efectivo?'Efectivo pendiente de cobro en barra':'Pago sin confirmar'}</span>
         {!enCerrado&&!pagado(m.estado)&&!m.motivo&&!cerradoSinPago(m.estado)&&<button disabled={guardando} onClick={()=>abrirModal({tipo:'cancelar',ref:m,origen:'pedido'})}>Anotar que no se realizó</button>}
@@ -235,11 +237,12 @@ export default function JornadaDiaria(){
       {datos.historial.map(x=><button key={x.fecha} disabled={guardando} aria-pressed={fecha===x.fecha} onClick={()=>void leer(x.fecha)}>{x.fecha} · {x.estado}</button>)}</div></section>}
     </>}
     {modal&&<div className="jornada-fondo"><section className="jornada-tarjeta jornada-modal" role="dialog" aria-modal="true" aria-labelledby="jornada-modal-titulo">
-      <h2 id="jornada-modal-titulo">{modal.tipo==='cerrar'?'Confirmar cierre':modal.tipo==='cancelar'?'Registrar cancelación':modal.tipo==='factura'?'Enlazar factura':'Confirmar cobro recibido'}</h2>
+      <h2 id="jornada-modal-titulo">{modal.tipo==='cerrar'?'Confirmar cierre':modal.tipo==='cancelar'?'Registrar cancelación':modal.tipo==='factura'?'Enlazar factura':modal.tipo==='servir_comanda'?'Confirmar que se sirvió':'Confirmar cobro recibido'}</h2>
       {modal.tipo==='cerrar'&&<p>Se guardará el resumen de esta jornada. El servidor comprobará otra vez que no queden pendientes.</p>}
       {modal.tipo==='cancelar'&&<><p>Esto no reembolsa ni anula ningún pago. Si el pedido es web y después se confirma un pago, la jornada quedará en revisión.</p>
         <label>Motivo <textarea maxLength={240} value={motivo} onChange={e=>setMotivo(e.target.value)} /></label>
         <label className="jornada-check"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Comprobé que no se cobró y no se realizó.</label></>}
+      {modal.tipo==='servir_comanda'&&<label className="jornada-check"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Ya servimos la comanda de Mesa {modal.ref.mesa}. Esto no registra ningún cobro.</label>}
       {modal.tipo==='cobrar_comanda'&&<><p>Mesa {modal.ref.mesa}: {dinero(modal.ref.total_cent)}. Registrar aquí no cobra al cliente.</p>
         <label>Método <select value={metodo} onChange={e=>setMetodo(e.target.value)}><option value="efectivo">Efectivo</option><option value="terminal">Terminal externo</option></select></label>
         <label className="jornada-check"><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Ya recibí el importe completo.</label></>}
@@ -249,7 +252,7 @@ export default function JornadaDiaria(){
       {error&&<p role="alert" className="jornada-error">{error}</p>}
       <div className="jornada-tabs">
         <button disabled={guardando} onClick={()=>{setModal(null);setError('');}}>Volver</button>
-        <button disabled={guardando||(modal.tipo==='cobrar_comanda'&&!confirmado)||(modal.tipo==='cancelar'&&(!confirmado||motivo.trim().length<5))||(modal.tipo==='factura'&&!numero.trim())} onClick={confirmar}>
+        <button disabled={guardando||((modal.tipo==='cobrar_comanda'||modal.tipo==='servir_comanda')&&!confirmado)||(modal.tipo==='cancelar'&&(!confirmado||motivo.trim().length<5))||(modal.tipo==='factura'&&!numero.trim())} onClick={confirmar}>
           {guardando?'Guardando…':modal.tipo==='cerrar'?'Cerrar jornada':'Guardar'}
         </button>
       </div>

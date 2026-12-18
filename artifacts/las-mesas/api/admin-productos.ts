@@ -187,6 +187,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     if(rol!=='admin'){responder(res,{error:'Acceso exclusivo de Administración.'},usuario?403:401);return;}
     const pool=await poolDeNeon();
     if(!pool){responder(res,{error:'Neon no está disponible.'},503);return;}
+    if(metodo==='POST' && entorno().VERCEL_ENV==='preview'){responder(res,{error:'Vista de prueba: no se modifican jornadas ni cobros reales.'},403);return;}
     await operarJornadas(pool,req,cuerpo,String(usuario?.id??'administración'),(respuesta,estado)=>responder(res,respuesta,estado));
     return;
   }

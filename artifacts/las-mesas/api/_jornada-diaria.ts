@@ -31,6 +31,7 @@ export async function leerJornada(db:DB,fecha:string){
       left join public.jornada_cobros c on c.origen='pedido' and c.referencia=p.id::text
       where p.fecha>=i.desde and p.fecha<i.hasta order by p.fecha`,[fecha]),
     db.query(limite+` select m.id::text as id,m.mesa,m.creada_en as fecha,m.servida_en,m.cancelada_en,m.total_cent, jc.motivo,
+       ((m.cocina_listo is true or m.barra_listo is true) and m.cocina_listo is distinct from false and m.barra_listo is distinct from false) as lista_para_servir,
       (c.referencia is not null) as cobrado
       from public.camarero_comandas m cross join intervalo i
       left join public.jornada_cancelaciones jc on jc.origen='camarero' and jc.referencia=m.id::text
@@ -55,7 +56,7 @@ export async function leerJornada(db:DB,fecha:string){
   }
   for(const m of comandas){
     if(m.cancelada_en)continue;
-    if(!m.servida_en)bloqueos.push({origen:'camarero',id:m.id,detalle:`Mesa ${m.mesa}: falta servir.`});
+    if(!m.servida_en)bloqueos.push({origen:'camarero',id:m.id,detalle:`Mesa ${m.mesa}: ${m.lista_para_servir?"lista; falta confirmar que se sirvió.":"todavía no está lista en Barra o Cocina."}`});
     if(!m.cobrado)bloqueos.push({origen:'camarero',id:m.id,detalle:`Mesa ${m.mesa}: falta registrar el cobro.`});
   }
   const C=cobros.rows.map(r=>({...r,importe_cent:Number(r.importe_cent)}));
@@ -95,6 +96,18 @@ export async function modificarJornada(pool:Pool,fecha:string,b:any,actor:string
        [fecha,actor,JSON.stringify({...vista.resumen,pedidos:vista.pedidos.map(p=>p.id),comandas:vista.comandas.map(m=>m.id),
          cobros:vista.cobros.map(c=>[c.origen,c.referencia,c.importe_cent]),facturas:vista.facturas.map(f=>[f.numero,f.importe_cent])})]);
       await cx.query("update public.jornadas_local set estado='cerrada',cerrada_en=now() where fecha=$1",[fecha]);
+    }else if(accion==='servir_comanda'){
+      const id=String(b?.id??'');
+      if(!comandaId(id)||b?.confirmado!==true)throw new JornadaError('Confirma que ya se sirvió esta comanda.',400);
+      const dia=await cx.query('select estado from public.jornadas_local where fecha=$1',[fecha]);
+      if(dia.rows[0]?.estado==='cerrada')throw new JornadaError('La jornada está cerrada.',409);
+      const r=await cx.query(`update public.camarero_comandas set servida_en=now()
+        where id=$1 and public.fecha_jornada_instante(creada_en)=$2
+          and servida_en is null and cancelada_en is null
+          and (cocina_listo is true or barra_listo is true)
+          and cocina_listo is distinct from false and barra_listo is distinct from false
+        returning id`,[id,fecha]);
+      if(!r.rows.length)throw new JornadaError('La comanda no está lista, ya se resolvió o pertenece a otra jornada. Actualiza la lista.',409);
     }else if(accion==='cobrar_comanda'||accion==='cancelar'){
       const origen=accion==='cobrar_comanda'?'camarero':b?.origen;
       const id=String(b?.id??'');
