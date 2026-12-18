@@ -1,5 +1,5 @@
 import { avisarComanda, avisarRecogida, probarAvisoPanel, validarSuscripcionCamarero, type EstacionComanda } from './_aviso-comanda.js';
-import { origenDelMismoSitio, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
+import { origenDelMismoSitio, rolDeUsuario, sesionTemporalmenteNoVerificable, usuarioDeSolicitud } from './_admin-auth.js';
 import { baseCamarero, idDispositivoAutorizado } from './_staff-devices.js';
 
 export const esMesa = (n: unknown): n is number => Number.isInteger(n) && Number(n) >= 1 && Number(n) <= 9;
@@ -122,6 +122,7 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
     const gestionCocina = panel === 'cocina' && req.query?.gestion === '1';
     if(panel==='admin'||gestionCocina){
       const u=await deps.usuario(req,res);
+      if(!u&&sesionTemporalmenteNoVerificable(req))return send(503,{error:'No se pudo comprobar la sesión. Inténtalo de nuevo.'});
       if(rolDeUsuario(u)!=='admin')return send(u?403:401,{error:'Acceso exclusivo de Administración.'});
       if(gestionCocina&&method==='POST'&&process.env.VERCEL_ENV==='preview')return send(403,{error:'En la vista de prueba no se cambian comandas reales.'});
     }else{

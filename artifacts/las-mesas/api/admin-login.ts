@@ -1,4 +1,4 @@
-import { cerrarSesion, esCorreoAdministracion, guardarSesion, origenDelMismoSitio, puedeEntrar, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
+import { cerrarSesion, esCorreoAdministracion, guardarSesion, origenDelMismoSitio, puedeEntrar, rolDeUsuario, sesionTemporalmenteNoVerificable, usuarioDeSolicitud } from './_admin-auth.js';
 import { autorizarDispositivo, LimiteCamareroError, crearCodigoDispositivo, crearCookieDispositivo, esPanelStaff, listarDispositivos, revocarDispositivo, vincularDispositivo } from './_staff-devices.js';
 
 type Global = Record<string, any>;
@@ -116,6 +116,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     }
     if (role === 'admin') { responder(res, { email: user?.email, role }); return; }
     if (role === 'barra' || role === 'cocina') { responder(res, { error: 'Esta cuenta no tiene acceso a Administración.' }, 403); return; }
+    if (!user && sesionTemporalmenteNoVerificable(req)) {
+      responder(res, {error:'No se pudo comprobar la sesión. Inténtalo otra vez.'}, 503); return;
+    }
     responder(res, { error: 'La sesión no es válida o esta cuenta no tiene acceso a los paneles.' }, user ? 403 : 401);
     return;
   }

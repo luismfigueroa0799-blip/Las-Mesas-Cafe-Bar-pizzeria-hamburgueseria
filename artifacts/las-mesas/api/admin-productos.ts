@@ -15,7 +15,7 @@ import { accionBarra, accionCocina, finalizado, tipoPedido } from './_pedido-ope
 //
 // Los productos viven en NEON, en la tabla `products`
 // (id, name, description, price, image_url, is_available, category_id).
-import { origenDelMismoSitio, puedeEntrar, rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
+import { origenDelMismoSitio, puedeEntrar, rolDeUsuario, sesionTemporalmenteNoVerificable, usuarioDeSolicitud } from './_admin-auth.js';
 import { estadoAvisoDePanel, probarAvisoPanel } from './_aviso-comanda.js';
 import { operarComandas } from './_comandas.js';
 import { autorizarDispositivo, idDispositivoAutorizado } from './_staff-devices.js';
@@ -160,10 +160,14 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const vistaReservas = Array.isArray(req.query?.vista) ? req.query?.vista[0] : req.query?.vista;
   const usuario = await usuarioDeSolicitud(req, res);
   let rol = rolDeUsuario(usuario);
+  const sesionTemporal = !usuario && sesionTemporalmenteNoVerificable(req);
+  const sesionNoDisponible = () => responder(res, {error:'No se pudo comprobar la sesión. Vuelve a intentarlo.'}, 503);
   const solicitaGestionCocina = req.query?.gestion === '1' && (vistaPedidos === 'cocina' || accion === 'actualizar_cocina');
+  if (solicitaGestionCocina && sesionTemporal) { sesionNoDisponible(); return; }
   if (solicitaGestionCocina && rol !== 'admin') { responder(res, {error:'Acceso exclusivo de Administración.'}, usuario ? 403 : 401); return; }
   if (solicitaGestionCocina && metodo === 'POST' && entorno().VERCEL_ENV === 'preview') { responder(res, {error:'En la vista de prueba no se cambian pedidos reales.'}, 403); return; }
   if (req.query?.vista === 'panel-resumen') {
+    if (sesionTemporal) { sesionNoDisponible(); return; }
     if (rol !== 'admin') { responder(res, {error:'Acceso exclusivo de Administración.'}, usuario ? 403 : 401); return; }
     if (metodo !== 'GET') { responder(res, {error:'Método no permitido.'}, 405); return; }
     const pool = await poolDeNeon();
@@ -179,6 +183,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     return;
   }
   if(req.query?.vista==='jornada'){
+    if(sesionTemporal){sesionNoDisponible();return;}
     if(rol!=='admin'){responder(res,{error:'Acceso exclusivo de Administración.'},usuario?403:401);return;}
     const pool=await poolDeNeon();
     if(!pool){responder(res,{error:'Neon no está disponible.'},503);return;}
@@ -195,6 +200,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   if (metodo === 'POST' && ['marcar_barra_lista','actualizar_entrega','cobrar_efectivo'].includes(accion)) panelSolicitado = 'barra';
   if (rol !== 'admin' && panelSolicitado && await autorizarDispositivo(req, panelSolicitado)) rol = panelSolicitado;
   if (!rol) {
+    if (sesionTemporal && !panelSolicitado) { sesionNoDisponible(); return; }
     responder(res, { error: usuario ? 'Esta cuenta no está autorizada para usar los paneles' : 'El dispositivo no está autorizado.' }, usuario ? 403 : 401);
     return;
   }

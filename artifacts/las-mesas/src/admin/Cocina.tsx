@@ -139,12 +139,11 @@ const Cocina: React.FC<{gestion?:boolean}> = ({ gestion = false }) => {
           setPedidos([]);
           setPedidosNuevos([]);
           setPushActivo(false);
-          borrarToken();
-          setToken('');
+          if (!gestion) { borrarToken(); setToken(''); }
         }
         if (response.status === 401) {
-          borrarToken();
-          setToken('');
+          const sesion = gestion ? await fetch('/api/admin-login?panel=admin', {cache:'no-store',credentials:'same-origin'}).catch(() => null) : null;
+          if (!gestion || sesion?.status === 401 || sesion?.status === 403) { borrarToken(); setToken(''); }
         }
         throw new Error(data?.error || 'No se pudieron cargar los pedidos.');
       }

@@ -226,8 +226,10 @@ const Inventario: React.FC = () => {
       if (!r.ok) {
         setError(datos?.error ?? 'No se pudo cargar el inventario');
         if (r.status === 401) {
-          setToken('');
-          borrarToken();
+          // Comprobar la sesión por separado antes de echar al administrador del panel.
+          await new Promise(resolve => setTimeout(resolve, 350));
+          const sesion = await fetch('/api/admin-login?panel=admin', {cache:'no-store',credentials:'same-origin'}).catch(() => null);
+          if (sesion?.status === 401 || sesion?.status === 403) { setToken(''); borrarToken(); }
         }
         return;
       }

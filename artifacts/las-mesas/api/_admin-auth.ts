@@ -81,38 +81,54 @@ export function borrarCookies(res: any): void {
   ]);
 }
 
-async function usuarioDelToken(token: string): Promise<any | null> {
-  const key = env().SUPABASE_SECRET_KEY ?? env().SUPABASE_SERVICE_ROLE_KEY ?? '';
-  const url = String(env().SUPABASE_URL ?? 'https://fohxajfpnriusuybdteu.supabase.co').replace(/\/+$/, '');
-  if (!key || !token) return null;
-  try {
-    const response = await g.fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` } });
-    if (!response.ok) return null;
-    return await response.json();
-  } catch { return null; }
+// Un fallo del proveedor no autentica a nadie ni implica que sus cookies sean inválidas.
+const comprobacionesTemporales = new WeakSet<object>();
+export function sesionTemporalmenteNoVerificable(req: object): boolean {
+  return comprobacionesTemporales.has(req);
 }
 
-/** Validates the HttpOnly session and rotates it using Supabase refresh tokens. */
+async function usuarioDelToken(token: string): Promise<any | null> {
+  if (!token) return null;
+  const key = env().SUPABASE_SECRET_KEY ?? env().SUPABASE_SERVICE_ROLE_KEY ?? '';
+  const url = String(env().SUPABASE_URL ?? 'https://fohxajfpnriusuybdteu.supabase.co').replace(/\/+$/, '');
+  if (!key) throw new Error('Servicio de sesión temporalmente no disponible.');
+  const response = await g.fetch(`${url}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` } });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error('No se pudo verificar la sesión.');
+  const usuario = await response.json();
+  if (typeof usuario?.id !== 'string' || !usuario.id) throw new Error('Respuesta de sesión no válida.');
+  return usuario;
+}
+
+/** Valida la sesión HttpOnly y la renueva sin invalidar cookies por un fallo temporal. */
 export async function usuarioDeSolicitud(req: any, res: any): Promise<any | null> {
   const jar = cookies(req);
   const access = jar[nombreCookie('access')] ?? '';
-  const user = await usuarioDelToken(access);
-  if (user) return user;
   const refresh = jar[nombreCookie('refresh')] ?? '';
-  const key = env().SUPABASE_SECRET_KEY ?? env().SUPABASE_SERVICE_ROLE_KEY ?? '';
-  const url = String(env().SUPABASE_URL ?? 'https://fohxajfpnriusuybdteu.supabase.co').replace(/\/+$/, '');
-  if (!key || !refresh) return null;
   try {
+    const user = await usuarioDelToken(access);
+    if (user) return user;
+    if (!refresh) return null;
+    const key = env().SUPABASE_SECRET_KEY ?? env().SUPABASE_SERVICE_ROLE_KEY ?? '';
+    const url = String(env().SUPABASE_URL ?? 'https://fohxajfpnriusuybdteu.supabase.co').replace(/\/+$/, '');
+    if (!key) throw new Error('El servicio de renovación no está disponible.');
     const response = await g.fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
       method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }),
     });
-    if (!response.ok) { borrarCookies(res); return null; }
+    // No borres cookies en una petición dudosa: otra pestaña pudo haberlas renovado.
+    if ([400,401,403].includes(response.status)) return null;
+    if (!response.ok) throw new Error('No se pudo renovar la sesión.');
     const session = await response.json();
-    if (!session?.access_token || !session?.refresh_token) { borrarCookies(res); return null; }
+    if (!session?.access_token || !session?.refresh_token) throw new Error('Respuesta de renovación incompleta.');
+    const refreshedUser = typeof session.user?.id === 'string' && session.user.id
+      ? session.user : await usuarioDelToken(String(session.access_token));
+    if (!refreshedUser) throw new Error('La renovación no devolvió un usuario verificable.');
     escribirCookies(res, String(session.access_token), String(session.refresh_token), Number(session.expires_in));
-    const refreshedUser = session.user ?? await usuarioDelToken(String(session.access_token));
     return refreshedUser;
-  } catch { return null; }
+  } catch {
+    if (req && typeof req === 'object') comprobacionesTemporales.add(req);
+    return null;
+  }
 }
 
 export function guardarSesion(res: any, session: any, cookiesAdicionales: string[] = []): void {
