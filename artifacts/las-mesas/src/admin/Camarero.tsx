@@ -46,13 +46,50 @@ async function request(path:string,body?:unknown){
   if(!res.ok)throw new ErrorComanda(data.error||'No se pudo completar la operación.',res.status);
   return data;
 }
+type AvisoMesa={id:string;mesa:number;intervalo:number};
+function AvisosCobroComanda({avisos,sonoro=false}:{avisos:AvisoMesa[];sonoro?:boolean}){
+  const audio=useRef<AudioContext|null>(null);
+  const [activo,setActivo]=useState(false),[error,setError]=useState(false);
+  const ultimo=useRef(new Map<string,number>());
+  const clave=avisos.map(x=>x.id+':'+x.intervalo).sort().join('|');
+  function sonar(ctx:AudioContext){
+    const tono=ctx.createOscillator(),volumen=ctx.createGain(),inicio=ctx.currentTime;
+    tono.frequency.setValueAtTime(740,inicio);
+    tono.frequency.setValueAtTime(520,inicio+0.22);
+    volumen.gain.setValueAtTime(0.13,inicio);
+    volumen.gain.exponentialRampToValueAtTime(0.001,inicio+0.55);
+    tono.connect(volumen);volumen.connect(ctx.destination);
+    tono.onended=()=>{tono.disconnect();volumen.disconnect();};
+    tono.start();tono.stop(inicio+0.56);
+  }
+  useEffect(()=>{
+    if(!activo||!audio.current||audio.current.state!=='running')return;
+    if(avisos.some(x=>(ultimo.current.get(x.id)??0)<x.intervalo))sonar(audio.current);
+    ultimo.current=new Map(avisos.map(x=>[x.id,x.intervalo]));
+  },[activo,clave,avisos]);
+  useEffect(()=>()=>{const ctx=audio.current;if(ctx&&ctx.state!=='closed')void ctx.close().catch(()=>{});},[]);
+  const mesasPendientes=[...new Set(avisos.map(x=>x.mesa))].sort((a,b)=>a-b);
+  async function activar(){
+    try{
+      const ctx=audio.current??new AudioContext();audio.current=ctx;
+      await ctx.resume();sonar(ctx);ultimo.current=new Map(avisos.map(x=>[x.id,x.intervalo]));
+      setActivo(true);setError(false);
+    }catch{setError(true);}
+  }
+  return <div>{sonoro&&<button type="button" className="cm-alt" aria-pressed={activo}
+    onClick={()=>activo?setActivo(false):void activar()}>{activo?'Sonido de cobros activo':'Activar sonido de cobros'}</button>}
+    {error&&<p role="status">No se pudo activar el sonido de cobros.</p>}
+    {!!mesasPendientes.length&&<p key={clave} className="cm-aviso" role="alert">Falta cobrar: {mesasPendientes.map(mesaLabel).join(', ')}.</p>}
+  </div>;
+}
 function useComandas(panel:Panel, enviar:typeof request=request){
   const [rows,setRows]=useState<Comanda[]>([]),[error,setError]=useState(''),[cargando,setCargando]=useState(true);
+  const [avisosCobro,setAvisosCobro]=useState<AvisoMesa[]>([]);
   const mounted=useRef(false),active=useRef(false);
   const refresh=useCallback(async()=>{
     if(active.current)return;
     active.current=true;
-    try{const r=await enviar(endpoint(panel));if(mounted.current){setRows(Array.isArray(r.comandas)?r.comandas:[]);setError('');}}
+    try{const r=await enviar(endpoint(panel));if(mounted.current){setRows(Array.isArray(r.comandas)?r.comandas:[]);setAvisosCobro(Array.isArray(r.avisosCobro)?r.avisosCobro:[]);setError('');}}
     catch(e){if(mounted.current)setError(e instanceof Error?e.message:'No se pudo actualizar.');}
     finally{active.current=false;if(mounted.current)setCargando(false);}
   },[panel,enviar]);
@@ -64,15 +101,15 @@ function useComandas(panel:Panel, enviar:typeof request=request){
     document.addEventListener('visibilitychange',visible);
     return ()=>{mounted.current=false;active.current=false;clearInterval(interval);document.removeEventListener('visibilitychange',visible);};
   },[refresh]);
-  return {rows,error,cargando,refresh};
+  return {rows,error,cargando,refresh,avisosCobro};
 }
-function Ronda({row,panel,onAction,busy,onTicket}: {row:Comanda;panel:Panel;onAction:(r:Comanda)=>void;busy:boolean;onTicket?:(r:Comanda)=>void}){
+function Ronda({row,panel,onAction,busy,onTicket,onCobro}: {row:Comanda;panel:Panel;onAction:(r:Comanda)=>void;busy:boolean;onTicket?:(r:Comanda)=>void;onCobro?:(r:Comanda)=>void}){
   const propia=panel==='cocina'?row.cocina_listo:row.barra_listo;
   const esEstacion=panel==='cocina'||panel==='barra';
   return <article className="cm-ronda">
     <strong>{mesaLabel(row.mesa)} · {fecha.format(new Date(row.creada_en))} {(esEstacion||panel==='admin')&&<span className="cm-origen">Camarero</span>}</strong>
     <p>{row.servida_en?(row.cobrada===true?'Finalizada':'Servida'):esEstacion?(propia||row.solo_ticket?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
-    {(esEstacion||panel==='admin')&&<p><strong>{row.cobrada===true?'Cobrado':row.cobrada===false?'Pendiente de cobro en Caja':'Cobro sin verificar'}</strong></p>}
+    {(esEstacion||panel==='admin')&&<p><strong>{row.cobrada===true?'Cobrado':row.cobrada===false?'Pendiente de cobro':'Cobro sin verificar'}</strong></p>}
     <ul>{row.lineas.map((x,i)=><li key={i}><span>{x.cantidad} × {x.nombre}</span>{!!x.opciones?.length&&<div><small>{x.opciones.map(o=>o.nombre).join(' · ')}</small></div>}{x.nota&&<div><small>Nota: {x.nota}</small></div>}</li>)}</ul>
     {panel==='camarero'&&!row.servida_en&&<div aria-live="polite">
       {row.cocina_listo===true&&<strong>Recoge la comida en Cocina. </strong>}
@@ -80,6 +117,7 @@ function Ronda({row,panel,onAction,busy,onTicket}: {row:Comanda;panel:Panel;onAc
     </div>}
     {row.solo_ticket&&<p>Comida lista · sin bebidas de Barra.</p>}
     {panel==='barra'&&row.ticket_barra&&onTicket&&<button type="button" className="cm-alt" onClick={()=>onTicket(row)}>Imprimir ticket</button>}
+    {panel==='barra'&&row.ticket_barra&&row.cobrada===false&&onCobro&&<button type="button" className="cm-primary" disabled={busy} onClick={()=>onCobro(row)}>{row.servida_en?'Registrar cobro recibido':'Confirmar entrega y cobro'}</button>}
     {!esEstacion&&<p><b>{moneda(row.total_cent)}</b>{' · La comanda no registra cobros'}</p>}
     {((esEstacion&&propia===false)||(panel==='camarero'&&!row.servida_en&&listo(row)))&&
       <button type="button" className="cm-primary" disabled={busy} onClick={()=>onAction(row)}>{esEstacion?'Marcar lista':'Marcar servida'}</button>}
@@ -87,9 +125,11 @@ function Ronda({row,panel,onAction,busy,onTicket}: {row:Comanda;panel:Panel;onAc
 }
 export function ComandasPanel({panel, independiente=false, oculto=false, gestion=false, vistaDia, onNueva}: {panel:'admin'|'cocina'|'barra';independiente?:boolean;oculto?:boolean;gestion?:boolean;vistaDia?:'hoy'|'anteriores';onNueva?:()=>void}){
   const enviar=useCallback((path:string,body?:unknown)=>request(path+(gestion&&panel==='cocina'?'&gestion=1':''),body),[gestion,panel]);
-  const {rows,error,cargando,refresh}=useComandas(panel,enviar);
+  const {rows,error,cargando,refresh,avisosCobro}=useComandas(panel,enviar);
   const [busy,setBusy]=useState(false),[aviso,setAviso]=useState('');
   const [nueva,setNueva]=useState('');
+  const [cobrando,setCobrando]=useState<Comanda|null>(null),[metodo,setMetodo]=useState('efectivo'),[confirmado,setConfirmado]=useState(false);
+  const cobroBloqueado=useRef(false);
   const [ticketBarra,setTicketBarra]=useState<DatosTicketBarra|null>(null);
   const vistas=useRef<Set<string>|null>(null);
   const temporizador=useRef<number|null>(null);
@@ -121,6 +161,13 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     catch(e){setAviso(e instanceof Error?e.message:'No se pudo actualizar.');}
     finally{setBusy(false);}
   }
+  async function confirmarCobro(){
+    if(!cobrando||!confirmado||cobroBloqueado.current)return;
+    cobroBloqueado.current=true;setBusy(true);setAviso('');
+    try{await enviar(endpoint('barra'),{accion:'confirmar_entrega_cobro',id:cobrando.id,metodo,confirmado:true});setCobrando(null);await refresh();}
+    catch(e){setAviso(e instanceof Error?e.message:'No se pudo registrar el cobro.');}
+    finally{cobroBloqueado.current=false;setBusy(false);}
+  }
   const hoy=diaOperativo(new Date());
   const visibles=vistaDia?rows.filter(r=>(diaOperativo(new Date(r.creada_en))===hoy)===(vistaDia==='hoy')):rows;
   const pendientes = panel === 'admin' ? visibles.filter(r=>!r.servida_en).length
@@ -129,11 +176,17 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     {independiente&&<a href="/admin/inventario">Volver a Administración</a>}
     <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>{panel==='admin'?'Comandas de camarero':'Mesas · Comandas de camarero'}</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : pendientes ? <strong>{pendientes} {pendientes===1?'pendiente':'pendientes'}</strong> : 'Sin comandas pendientes'}</p></div>
       <button type="button" className="cm-alt" onClick={()=>void refresh()}>Actualizar</button></div>
+    {!gestion&&panel!=='admin'&&<AvisosCobroComanda avisos={error?[]:avisosCobro} sonoro />}
+    {cobrando&&<fieldset disabled={busy} className="cm-ronda"><legend>{mesaLabel(cobrando.mesa)} · {moneda(cobrando.ticket_barra?.totalCent??0)}</legend>
+      <label>Método <select value={metodo} onChange={e=>setMetodo(e.target.value)}><option value="efectivo">Efectivo</option><option value="terminal">Terminal externo</option></select></label>
+      <label><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> Ya servimos la mesa y recibimos el importe completo.</label>
+      <button type="button" className="cm-alt" onClick={()=>setCobrando(null)}>Cancelar</button> <button type="button" className="cm-primary" disabled={!confirmado} onClick={()=>void confirmarCobro()}>Registrar cobro</button>
+    </fieldset>}
     {panel==='admin'&&<div className="cm-mesas">{mesas.map(n=><div className="cm-mesa" key={n}><strong>{mesaLabel(n)}</strong><small>{moneda(rows.filter(x=>x.mesa===n).reduce((a,r)=>a+r.total_cent,0))}</small></div>)}</div>}
     {panel!=='admin'&&<div role="status" aria-live="polite">{nueva&&<p className="cm-aviso">{nueva}</p>}</div>}
     {(error||aviso)&&<p role="status" className="cm-error">{aviso||error}</p>}
     {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>No hay comandas de camarero en esta jornada.</p>:
-      <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} onTicket={r=>{
+      <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} onCobro={r=>{setAviso('');setMetodo('efectivo');setConfirmado(false);setCobrando(r);}} onTicket={r=>{
         const datos=r.ticket_barra;if(!datos)return;
         setTicketBarra({referencia:r.id.slice(0,8).toUpperCase(),momento:fecha.format(new Date(r.creada_en)),servicio:mesaLabel(r.mesa),origen:'Camarero',total:Number.isSafeInteger(datos.totalCent)?datos.totalCent/100:null,pago:r.cobrada===true?'Cobrado':r.cobrada===false?'Pendiente de cobro en Caja':'Cobro sin verificar',lineas:datos.lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad,precio:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent/100:null,subtotal:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent*l.cantidad/100:null,opciones:l.opciones,nota:l.nota}))});
       }} />)}</div>}
@@ -194,7 +247,7 @@ function TomarComanda({demo=false}:{demo?:boolean}){
     }
     return {ok:true};
   },[demo]);
-  const {rows,error,cargando,refresh}=useComandas('camarero',enviar);
+  const {rows,error,cargando,refresh,avisosCobro}=useComandas('camarero',enviar);
   const [pending,setPending]=useState<Pendiente|null>(()=>demo?null:leerPendiente());
   const [mesa,setMesa]=useState(()=>{
     const destino=Number(new URLSearchParams(location.search).get('mesa'));
@@ -264,7 +317,7 @@ function TomarComanda({demo=false}:{demo?:boolean}){
   }
   return <main className="cm-pagina cm-panel">
     <header className="cm-head"><div><small>LAS MESAS · CAMARERO</small><h1>{mesa?mesaLabel(mesa):'Elige mesa'}</h1></div>{!demo&&<InstalarPanel panel="camarero" className="cm-alt" />}</header>
-    {demo?<p className="cm-aviso">Prueba aislada: no envía pedidos ni avisos reales.</p>:<AvisosRecogida />}
+    {demo?<p className="cm-aviso">Prueba aislada: no envía pedidos ni avisos reales.</p>:<><AvisosRecogida /><AvisosCobroComanda avisos={error?[]:avisosCobro} /></>}
     {(aviso||error)&&<p role="status" className="cm-aviso">{aviso||error}</p>}
     {!mesa?<div className="cm-mesas" aria-label="Nueve mesas">{mesas.map(n=>{
       const lista=rows.some(r=>r.mesa===n&&!r.servida_en&&listo(r));

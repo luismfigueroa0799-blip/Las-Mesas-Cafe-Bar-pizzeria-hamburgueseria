@@ -3,7 +3,7 @@ import { SQL_JORNADA } from './_jornada-migracion.js';
 type DB = {query:(sql:string,args?:any[])=>Promise<{rows:any[]}>};
 type Pool = DB & {connect:()=>Promise<DB & {release:()=>void}>};
 type Respuesta = (body:unknown,status?:number)=>void;
-class JornadaError extends Error{
+export class JornadaError extends Error{
   constructor(message:string,readonly status:number){super(message);}
 }
 const fechaValida=(v:unknown)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
@@ -151,6 +151,39 @@ export async function modificarJornada(pool:Pool,fecha:string,b:any,actor:string
       await cx.query(`insert into public.jornada_facturas(numero,origen,referencia,fecha,importe_cent,registrada_por) values($1,$2,$3,$4,$5,$6)`,
         [numero,origen,id,hoy,b.importeCent,actor]);
     }else throw new JornadaError('Acción no permitida.',400);
+    await cx.query('commit');
+  }catch(e){try{await cx.query('rollback');}catch{/* connection failed */}throw e;}
+  finally{cx.release();}
+}
+
+export async function cobrarDesdeBarra(pool:Pool,id:string,input:{metodo?:unknown;confirmado?:unknown},actor:string){
+  const metodo=input?.metodo;
+  if(!comandaId(id)||input?.confirmado!==true||(metodo!=='efectivo'&&metodo!=='terminal'))
+    throw new JornadaError('Confirma que entregaste la comanda y recibiste el importe completo.',400);
+  const cx=await pool.connect();
+  try{
+    await cx.query('begin');
+    await cx.query("set local lock_timeout='2s'");
+    await cx.query('lock table public.camarero_comandas in share row exclusive mode');
+    const r=await cx.query(`select m.servida_en,m.cancelada_en,m.total_cent,m.cocina_listo,m.barra_listo,
+      public.fecha_jornada_instante(m.creada_en)::text as dia, public.fecha_jornada_instante(now())::text as hoy,
+      (c.referencia is not null) as cobrada, j.estado as jornada
+      from public.camarero_comandas m
+      left join public.jornada_cobros c on c.origen='camarero' and c.referencia=m.id::text
+      left join public.jornadas_local j on j.fecha=public.fecha_jornada_instante(m.creada_en)
+      where m.id=$1`,[id]);
+    const fila=r.rows[0];
+    if(!fila||fila.cancelada_en)throw new JornadaError('Esta comanda no está disponible.',404);
+    if(fila.cobrada){await cx.query('commit');return;}
+    if(fila.dia!==fila.hoy||fila.jornada==='cerrada')throw new JornadaError('Revisa esta comanda de una jornada anterior o cerrada desde Caja.',409);
+    if(fila.cocina_listo===false||fila.barra_listo===false||(fila.cocina_listo!==true&&fila.barra_listo!==true))
+      throw new JornadaError('Todavía faltan productos por preparar.',409);
+    const total=Number(fila.total_cent);
+    if(!Number.isSafeInteger(total)||total<0)throw new JornadaError('No se pudo comprobar el importe guardado.',409);
+    if(!fila.servida_en)await cx.query('update public.camarero_comandas set servida_en=now() where id=$1',[id]);
+    await cx.query('select public.jornada_tocar($1,$2)',[fila.hoy,actor]);
+    await cx.query(`insert into public.jornada_cobros(origen,referencia,fecha,cobrado_en,metodo,importe_cent,registrado_por)
+      values('camarero',$1,$2,now(),$3,$4,$5) on conflict(origen,referencia) do nothing`,[id,fila.hoy,metodo,total,actor]);
     await cx.query('commit');
   }catch(e){try{await cx.query('rollback');}catch{/* connection failed */}throw e;}
   finally{cx.release();}

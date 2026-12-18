@@ -1,3 +1,4 @@
+import { cobrarDesdeBarra, JornadaError } from './_jornada-diaria.js';
 import { avisarComanda, avisarRecogida, probarAvisoPanel, validarSuscripcionCamarero, type EstacionComanda } from './_aviso-comanda.js';
 import { origenDelMismoSitio, rolDeUsuario, sesionTemporalmenteNoVerificable, usuarioDeSolicitud } from './_admin-auth.js';
 import { baseCamarero, idDispositivoAutorizado } from './_staff-devices.js';
@@ -150,16 +151,26 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         ${panel==='camarero'?'and device_id=$1':''}
         ${filtroEstacion} order by creada_en desc limit 500`, panel==='camarero'?[device]:[]);
       let cobros:Set<string>|null=null;
-      if(panel!=='camarero'&&r.rows.length){
+      let avisosCobro:{id:string;mesa:number;intervalo:number}[]=[];
+      if(panel!=='admin'||r.rows.length){
         try {
           const schema=await pool.query("select to_regclass('public.jornada_cobros') as tabla");
           if(schema.rows[0]?.tabla){
             const registrados=await pool.query("select referencia from public.jornada_cobros where origen='camarero' and referencia=any($1::text[])",[r.rows.map((row:any)=>String(row.id))]);
             cobros=new Set(registrados.rows.map((row:any)=>String(row.referencia)));
+            if(panel!=='admin'){
+              const pendientes=await pool.query(`select id::text,mesa,floor(extract(epoch from (now()-servida_en))/300)::int as intervalo
+                from public.camarero_comandas m
+                where m.cancelada_en is null and m.servida_en between now()-interval '16 hours' and now()-interval '5 minutes'
+                  and not exists(select 1 from public.jornada_cobros c where c.origen='camarero' and c.referencia=m.id::text)
+                  ${panel==='camarero'?'and m.device_id=$1':''}
+                order by m.servida_en desc limit 100`,panel==='camarero'?[device]:[]);
+              avisosCobro=pendientes.rows;
+            }
           }
         } catch { console.warn('[comandas] estado de cobro no disponible'); }
       }
-      return send(200,{comandas:r.rows.map((row:any)=>({
+      return send(200,{avisosCobro,comandas:r.rows.map((row:any)=>({
         ...row,
         cobrada:cobros?.has(String(row.id)),
         lineas:col ? row.lineas.filter((x:any)=>x.estacion===panel).map(({nombre,cantidad,opciones,nota}:any)=>({nombre,cantidad,...(Array.isArray(opciones)&&opciones.length?{opciones:opciones.map((o:any)=>({nombre:o.nombre}))}:{}),...(nota?{nota}:{})})) : row.lineas,
@@ -204,6 +215,18 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
       finally{cx.release();}
     }
     if(!esUuid(b?.id))return send(400,{error:'Código de comanda no válido.'});
+    if(b.accion==='confirmar_entrega_cobro'){
+      if(panel!=='barra'||!device)return send(403,{error:'Solo un dispositivo autorizado de Barra puede registrar este cobro.'});
+      if(process.env.VERCEL_ENV!=='production')return send(403,{error:'Vista de prueba: no se registran cobros reales.'});
+      try{
+        await cobrarDesdeBarra(pool,b.id,b,'barra:'+device);
+        return send(200,{ok:true});
+      }catch(e){
+        if(e instanceof JornadaError)return send(e.status,{error:e.message});
+        if(['55P03','40P01'].includes((e as {code?:string})?.code??''))return send(409,{error:'Caja está actualizándose. Inténtalo en unos segundos.'});
+        throw e;
+      }
+    }
     if(panel==='camarero'&&b.accion==='enviar'){
       const items=lineasValidas(b.lineas);
       if(!esMesa(b.mesa)||!items)return send(400,{error:'Comprueba la mesa y los productos.'});
