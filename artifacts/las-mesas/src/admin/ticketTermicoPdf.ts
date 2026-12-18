@@ -101,7 +101,7 @@ export function ticketTermicoPdf(ticket: DatosTicketBarra): Blob {
 }
 
 /** Hand the receipt to the installed Epson app, not an external server or PDF viewer. */
-export function enlaceImpresionEpson(ticket: DatosTicketBarra, regreso: string): string | null {
+export function enlaceImpresionEpson(ticket: DatosTicketBarra): string | null {
   const params = [
     ['ver', '1'],
     ['data-type', 'pdf'],
@@ -112,10 +112,8 @@ export function enlaceImpresionEpson(ticket: DatosTicketBarra, regreso: string):
     ['cut', 'feed'],
     ['drawer-open', 'no'],
     ['error-dialog', 'yes'],
-    ['success', regreso],
   ];
   const consulta = params.map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   if (consulta.length > 190_000) return null;
-  return 'intent://tmprintassistant.epson.com/print?' + consulta +
-    '#Intent;scheme=tmprintassistant;package=com.epson.tmassistant;end';
+  return 'tmprintassistant://tmprintassistant.epson.com/print?' + consulta;
 }
