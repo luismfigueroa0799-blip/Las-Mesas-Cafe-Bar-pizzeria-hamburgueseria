@@ -54,6 +54,10 @@ export default function PanelAcceso({ panel, children }: { panel: Panel; childre
   }, [panel]);
 
   if (estado === 'permitido') return <>{children}</>;
+  // En iPad el icono puede tener una cookie distinta de Safari. Vincular en el mismo URL conserva el contexto instalado.
+  if (panel === 'cocina' && estado === 'dispositivo') {
+    return <Login destino="/admin/cocina" aviso="Autoriza esta app de Cocina con un código nuevo. No se quitará la vinculación que ya funciona en Safari." />;
+  }
   if (panel !== 'admin' && estado !== 'cargando') {
     return (
       <div className="admin-login" role="status" aria-live="polite">
