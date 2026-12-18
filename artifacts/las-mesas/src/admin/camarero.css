@@ -9,3 +9,5 @@
 .cm-categoria > span{font-size:1.35rem}
 .cm-categorias-volver{margin:0 0 12px}
 @media(max-width:500px){.cm-categorias-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cm-categoria{padding:10px;min-height:100px}}
+
+.cm-filtros-comandas{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}

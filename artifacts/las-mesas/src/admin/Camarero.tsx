@@ -27,6 +27,7 @@ const moneda=(n:number)=>euros.format(n/100);
 const llevar=-1; // local draft key only; the database receives no table for takeaway
 const mesaLabel=(n:number|null)=>n===null||n===llevar?'Para llevar':'Mesa '+String(n).padStart(2,'0');
 const fecha=new Intl.DateTimeFormat('es-ES',{timeZone:'Atlantic/Canary',hour:'2-digit',minute:'2-digit'});
+const finalizada=(r:Comanda)=>Boolean(r.servida_en)&&r.cobrada===true;
 const listo=(r:Comanda)=>r.cocina_listo!==false&&r.barra_listo!==false;
 const endpoint=(panel:Panel)=>'/api/admin-productos?vista=comandas&panel='+panel;
 const pendingKey='lm-camarero-comanda-por-confirmar-v1';
@@ -109,7 +110,7 @@ function Ronda({row,panel,onAction,busy,onTicket,onCobro}: {row:Comanda;panel:Pa
   const esEstacion=panel==='cocina'||panel==='barra';
   return <article className="cm-ronda">
     <strong>{mesaLabel(row.mesa)} · {fecha.format(new Date(row.creada_en))} {(esEstacion||panel==='admin')&&<span className="cm-origen">Camarero</span>}</strong>
-    <p>{row.servida_en?(row.cobrada===true?'Finalizada':'Servida'):esEstacion?(propia||row.solo_ticket?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
+    <p>{finalizada(row)?'Finalizada':row.servida_en?'Servida':esEstacion?(propia||row.solo_ticket?'Lista':'Pendiente'):listo(row)?'Lista para servir':'En preparación'}</p>
     {(esEstacion||panel==='admin')&&<p><strong>{row.cobrada===true?'Cobrado':row.cobrada===false?'Pendiente de cobro':'Cobro sin verificar'}</strong></p>}
     <ul>{row.lineas.map((x,i)=><li key={i}><span>{x.cantidad} × {x.nombre}</span>{!!x.opciones?.length&&<div><small>{x.opciones.map(o=>o.nombre).join(' · ')}</small></div>}{x.nota&&<div><small>Nota: {x.nota}</small></div>}</li>)}</ul>
     {panel==='camarero'&&!row.servida_en&&<div aria-live="polite">
@@ -127,6 +128,7 @@ function Ronda({row,panel,onAction,busy,onTicket,onCobro}: {row:Comanda;panel:Pa
 export function ComandasPanel({panel, independiente=false, oculto=false, gestion=false, vistaDia, onNueva}: {panel:'admin'|'cocina'|'barra';independiente?:boolean;oculto?:boolean;gestion?:boolean;vistaDia?:'hoy'|'anteriores';onNueva?:()=>void}){
   const enviar=useCallback((path:string,body?:unknown)=>request(path+(gestion&&panel==='cocina'?'&gestion=1':''),body),[gestion,panel]);
   const {rows,error,cargando,refresh,avisosCobro}=useComandas(panel,enviar);
+  const [filtroComandas,setFiltroComandas]=useState<'activas'|'finalizadas'>('activas');
   const [busy,setBusy]=useState(false),[aviso,setAviso]=useState('');
   const [nueva,setNueva]=useState('');
   const [cobrando,setCobrando]=useState<Comanda|null>(null),[metodo,setMetodo]=useState('efectivo'),[confirmado,setConfirmado]=useState(false);
@@ -145,8 +147,8 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     if(panel==='admin'||cargando||error)return;
     const vistos=vistas.current;
     if(!vistos){vistas.current=new Set(rows.map(r=>r.id));return;}
-    const nuevas=rows.filter(r=>!vistos.has(r.id)&&!r.solo_ticket);
-    nuevas.forEach(r=>vistos.add(r.id));
+    const nuevas=rows.filter(r=>!vistos.has(r.id)&&!r.solo_ticket&&!finalizada(r));
+    rows.forEach(r=>vistos.add(r.id));
     if(!nuevas.length)return;
     setNueva(nuevas.length===1?`Nueva comanda · ${mesaLabel(nuevas[0].mesa)}`:`${nuevas.length} comandas nuevas`);
     onNueva?.();
@@ -170,12 +172,13 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     finally{cobroBloqueado.current=false;setBusy(false);}
   }
   const hoy=diaOperativo(new Date());
-  const visibles=vistaDia?rows.filter(r=>(diaOperativo(new Date(r.creada_en))===hoy)===(vistaDia==='hoy')):rows;
-  const pendientes = panel === 'admin' ? visibles.filter(r=>!r.servida_en).length
-    : visibles.filter(r=>panel==='barra'?r.barra_listo===false:r.cocina_listo===false).length;
+  const jornada=vistaDia?rows.filter(r=>(diaOperativo(new Date(r.creada_en))===hoy)===(vistaDia==='hoy')):rows;
+  const activas=jornada.filter(r=>!finalizada(r));
+  const finalizadas=jornada.filter(finalizada);
+  const visibles=filtroComandas==='finalizadas'?finalizadas:activas;
   return <div hidden={oculto}><section ref={seccion} id="comandas-camarero" className={`cm-panel ${independiente?'cm-pagina':''}`} aria-label="Comandas de camarero">
     {independiente&&<a href="/admin/inventario">Volver a Administración</a>}
-    <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>{panel==='admin'?'Comandas de camarero':'Mesas y para llevar · Comandas de camarero'}</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : pendientes ? <strong>{pendientes} {pendientes===1?'pendiente':'pendientes'}</strong> : 'Sin comandas pendientes'}</p></div>
+    <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>{panel==='admin'?'Comandas de camarero':'Mesas y para llevar · Comandas de camarero'}</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : activas.length ? <strong>{activas.length} {activas.length===1?'activa':'activas'}</strong> : 'Sin comandas activas'}</p></div>
       <button type="button" className="cm-alt" onClick={()=>void refresh()}>Actualizar</button></div>
     {!gestion&&panel!=='admin'&&<AvisosCobroComanda avisos={error?[]:avisosCobro} sonoro />}
     {cobrando&&<fieldset disabled={busy} className="cm-ronda"><legend>{mesaLabel(cobrando.mesa)} · {moneda(cobrando.ticket_barra?.totalCent??0)}</legend>
@@ -186,7 +189,11 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
     {panel==='admin'&&<div className="cm-mesas">{[...mesas,null].map(n=><div className="cm-mesa" key={n??"para-llevar"}><strong>{mesaLabel(n)}</strong><small>{moneda(rows.filter(x=>x.mesa===n).reduce((a,r)=>a+r.total_cent,0))}</small></div>)}</div>}
     {panel!=='admin'&&<div role="status" aria-live="polite">{nueva&&<p className="cm-aviso">{nueva}</p>}</div>}
     {(error||aviso)&&<p role="status" className="cm-error">{aviso||error}</p>}
-    {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>No hay comandas de camarero en esta jornada.</p>:
+    <div className="cm-filtros-comandas" role="group" aria-label="Filtrar comandas de camarero">
+      <button type="button" className={filtroComandas==='activas'?'cm-primary':'cm-alt'} aria-pressed={filtroComandas==='activas'} onClick={()=>setFiltroComandas('activas')}>Activas ({activas.length})</button>
+      <button type="button" className={filtroComandas==='finalizadas'?'cm-primary':'cm-alt'} aria-pressed={filtroComandas==='finalizadas'} onClick={()=>setFiltroComandas('finalizadas')}>Finalizadas ({finalizadas.length})</button>
+    </div>
+    {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>{filtroComandas==='finalizadas'?'No hay comandas finalizadas en esta jornada.':'No hay comandas activas en esta jornada.'}</p>:
       <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} onCobro={r=>{setAviso('');setMetodo('efectivo');setConfirmado(false);setCobrando(r);}} onTicket={r=>{
         const datos=r.ticket_barra;if(!datos)return;
         setTicketBarra({referencia:r.id.slice(0,8).toUpperCase(),momento:fecha.format(new Date(r.creada_en)),servicio:mesaLabel(r.mesa),origen:'Camarero',total:Number.isSafeInteger(datos.totalCent)?datos.totalCent/100:null,pago:r.cobrada===true?'Cobrado':r.cobrada===false?'Pendiente de cobro en Caja':'Cobro sin verificar',lineas:datos.lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad,precio:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent/100:null,subtotal:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent*l.cantidad/100:null,opciones:l.opciones,nota:l.nota}))});

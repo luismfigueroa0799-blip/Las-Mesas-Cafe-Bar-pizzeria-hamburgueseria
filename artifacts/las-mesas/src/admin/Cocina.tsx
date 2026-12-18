@@ -32,7 +32,7 @@ interface PedidoCocina {
 }
 
 const FILTROS_ESTADO = [
-  ['todos', 'Todos'],
+  ['todos', 'Activos'],
   ['pendiente', 'Pendiente'],
   ['confirmado', 'Confirmado'],
   ['preparando', 'En cocina'],
@@ -318,8 +318,8 @@ const Cocina: React.FC<{gestion?:boolean}> = ({ gestion = false }) => {
     if(tipo!=='todos'&&tipoPedido(pedido)!==tipo)return false;
     const visible=estadoPedido(pedido);
     if(estado==='finalizado')return finalizado(visible);
-    if(estado!=='todos'&&visible!==estado)return false;
-    return true;
+    if(finalizado(visible))return false;
+    return estado==='todos'||visible===estado;
   }), [pedidosDia, tipo, estado]);
 
   const pedidosOrdenados = useMemo(() => [...filtrados].sort((a, b) => {
@@ -384,7 +384,7 @@ const Cocina: React.FC<{gestion?:boolean}> = ({ gestion = false }) => {
 
         <div className="cocina-estado-filtros" role="group" aria-label="Filtrar por estado">
           {FILTROS_ESTADO.map(([valor, label]) => (
-            <button key={valor} type="button" className={estado === valor ? 'activo' : ''} onClick={() => setEstado(valor)}>{label}</button>
+            <button key={valor} type="button" className={estado === valor ? 'activo' : ''} aria-pressed={estado===valor} onClick={() => setEstado(valor)}>{label}</button>
           ))}
         </div>
 
