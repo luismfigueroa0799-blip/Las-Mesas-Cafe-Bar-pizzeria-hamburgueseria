@@ -1,7 +1,14 @@
 {
   "framework": "vite",
   "functions": {
-    "api/webhook.ts": { "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "cobros-mesa" }] }
+    "api/webhook.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "cobros-mesa"
+        }
+      ]
+    }
   },
   "outputDirectory": "dist/public",
   "redirects": [
@@ -20,7 +27,11 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/preview-panel",
+      "destination": "/preview-panel.html"
+    },
+    {
+      "source": "/((?!api/|preview-panel\\.html$).*)",
       "destination": "/index.html"
     },
     {
