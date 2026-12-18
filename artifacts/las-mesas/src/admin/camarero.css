@@ -11,3 +11,5 @@
 @media(max-width:500px){.cm-categorias-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cm-categoria{padding:10px;min-height:100px}}
 
 .cm-filtros-comandas{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+
+.cm-cobros-compactos{margin-top:14px}.cm-cobros-compactos h3{margin:0 0 6px;font-size:1rem}.cm-cobros-compactos details{margin:4px 0;border:1px solid var(--cm-line);border-radius:8px;background:var(--cm-paper)}.cm-cobros-compactos summary{cursor:pointer;padding:9px 10px}.cm-cobros-compactos summary span{margin-left:8px}.cm-cobros-compactos .cm-ronda{margin:0 6px 6px}.cm-cobro-guardado{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}

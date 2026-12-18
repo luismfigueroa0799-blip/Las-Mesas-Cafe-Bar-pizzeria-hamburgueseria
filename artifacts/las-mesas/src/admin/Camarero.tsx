@@ -12,7 +12,7 @@ type Panel = 'camarero' | 'barra' | 'cocina' | 'admin';
 type Articulo = {id:string; nombre:string; estacion:'barra'|'cocina'; precioCent:number; categoriaId?:number|null; optionGroups?:OptionGroup[]};
 type ItemTomado = Articulo & {clave:string;cantidad:number;opciones:CartOpcion[];nota:string};
 type DetalleComanda = {opciones?:{nombre:string}[];nota?:string};
-type Comanda = {id:string; mesa:number|null; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; solo_ticket?:boolean; cobrada?:boolean; ticket_barra?:{ totalCent:number; lineas:{nombre:string;cantidad:number;precioCent?:number;opciones:string[];nota?:string}[] }; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
+type Comanda = {id:string; mesa:number|null; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; solo_ticket?:boolean; lista_para_entrega?:boolean; cobrada?:boolean; ticket_barra?:{ totalCent:number; lineas:{nombre:string;cantidad:number;precioCent?:number;opciones:string[];nota?:string}[] }; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
 const normalizarCarta=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const categoriaDe=(p:Articulo)=>{
   const id=Number(p.categoriaId);
@@ -28,6 +28,7 @@ const llevar=-1; // local draft key only; the database receives no table for tak
 const mesaLabel=(n:number|null)=>n===null||n===llevar?'Para llevar':'Mesa '+String(n).padStart(2,'0');
 const fecha=new Intl.DateTimeFormat('es-ES',{timeZone:'Atlantic/Canary',hour:'2-digit',minute:'2-digit'});
 const finalizada=(r:Comanda)=>Boolean(r.servida_en)&&r.cobrada===true;
+const pendienteCobro=(r:Comanda)=>r.cobrada===false&&Boolean(r.servida_en||r.lista_para_entrega);
 const listo=(r:Comanda)=>r.cocina_listo!==false&&r.barra_listo!==false;
 const endpoint=(panel:Panel)=>'/api/admin-productos?vista=comandas&panel='+panel;
 const pendingKey='lm-camarero-comanda-por-confirmar-v1';
@@ -105,6 +106,10 @@ function useComandas(panel:Panel, enviar:typeof request=request){
   },[refresh]);
   return {rows,error,cargando,refresh,avisosCobro};
 }
+function datosTicket(r:Comanda):DatosTicketBarra|null{
+  const datos=r.ticket_barra;
+  return datos?{referencia:r.id.slice(0,8).toUpperCase(),momento:fecha.format(new Date(r.creada_en)),servicio:mesaLabel(r.mesa),origen:'Camarero',total:Number.isSafeInteger(datos.totalCent)?datos.totalCent/100:null,pago:r.cobrada===true?'Cobrado':r.cobrada===false?'Pendiente de cobro en Caja':'Cobro sin verificar',lineas:datos.lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad,precio:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent/100:null,subtotal:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent*l.cantidad/100:null,opciones:l.opciones,nota:l.nota}))}:null;
+}
 function Ronda({row,panel,onAction,busy,onTicket,onCobro}: {row:Comanda;panel:Panel;onAction:(r:Comanda)=>void;busy:boolean;onTicket?:(r:Comanda)=>void;onCobro?:(r:Comanda)=>void}){
   const propia=panel==='cocina'?row.cocina_listo:row.barra_listo;
   const esEstacion=panel==='cocina'||panel==='barra';
@@ -118,7 +123,7 @@ function Ronda({row,panel,onAction,busy,onTicket,onCobro}: {row:Comanda;panel:Pa
       {row.barra_listo===true&&<strong>Recoge las bebidas en Barra.</strong>}
     </div>}
     {row.solo_ticket&&<p>Comida lista · sin bebidas de Barra.</p>}
-    {panel==='barra'&&row.ticket_barra&&onTicket&&<button type="button" className="cm-alt" onClick={()=>onTicket(row)}>Imprimir ticket</button>}
+    {panel==='barra'&&row.ticket_barra&&row.cobrada===true&&onTicket&&<button type="button" className="cm-alt" onClick={()=>onTicket(row)}>Imprimir ticket</button>}
     {panel==='barra'&&row.ticket_barra&&row.cobrada===false&&onCobro&&<button type="button" className="cm-primary" disabled={busy} onClick={()=>onCobro(row)}>{row.servida_en?'Registrar cobro recibido':'Confirmar entrega y cobro'}</button>}
     {!esEstacion&&<p><b>{moneda(row.total_cent)}</b>{' · La comanda no registra cobros'}</p>}
     {((esEstacion&&propia===false)||(panel==='camarero'&&!row.servida_en&&listo(row)))&&
@@ -134,6 +139,7 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
   const [cobrando,setCobrando]=useState<Comanda|null>(null),[metodo,setMetodo]=useState('efectivo'),[confirmado,setConfirmado]=useState(false);
   const cobroBloqueado=useRef(false);
   const [ticketBarra,setTicketBarra]=useState<DatosTicketBarra|null>(null);
+  const [ticketCobrado,setTicketCobrado]=useState<DatosTicketBarra|null>(null);
   const vistas=useRef<Set<string>|null>(null);
   const temporizador=useRef<number|null>(null);
   const seccion=useRef<HTMLElement|null>(null);
@@ -167,7 +173,13 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
   async function confirmarCobro(){
     if(!cobrando||!confirmado||cobroBloqueado.current)return;
     cobroBloqueado.current=true;setBusy(true);setAviso('');
-    try{await enviar(endpoint('barra'),{accion:'confirmar_entrega_cobro',id:cobrando.id,metodo,confirmado:true});setCobrando(null);await refresh();}
+    try{
+      const resultado=await enviar(endpoint('barra'),{accion:'confirmar_entrega_cobro',id:cobrando.id,metodo,confirmado:true});
+      if(resultado.ok!==true)throw new Error('No se pudo confirmar que el cobro quedó guardado.');
+      setTicketCobrado(datosTicket({...cobrando,cobrada:true}));
+      setCobrando(null);
+      await refresh();
+    }
     catch(e){setAviso(e instanceof Error?e.message:'No se pudo registrar el cobro.');}
     finally{cobroBloqueado.current=false;setBusy(false);}
   }
@@ -175,12 +187,21 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
   const jornada=vistaDia?rows.filter(r=>(diaOperativo(new Date(r.creada_en))===hoy)===(vistaDia==='hoy')):rows;
   const activas=jornada.filter(r=>!finalizada(r));
   const finalizadas=jornada.filter(finalizada);
-  const visibles=filtroComandas==='finalizadas'?finalizadas:activas;
+  const pendientesCobro=activas.filter(pendienteCobro);
+  const visibles=filtroComandas==='finalizadas'?finalizadas:activas.filter(r=>!pendienteCobro(r));
+  const pintarRonda=(r:Comanda)=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)}
+    onCobro={r=>{setAviso('');setMetodo('efectivo');setConfirmado(false);setCobrando(r);}}
+    onTicket={r=>setTicketBarra(datosTicket(r))} />;
   return <div hidden={oculto}><section ref={seccion} id="comandas-camarero" className={`cm-panel ${independiente?'cm-pagina':''}`} aria-label="Comandas de camarero">
     {independiente&&<a href="/admin/inventario">Volver a Administración</a>}
     <div className="cm-head"><div><small>LAS MESAS · {panel === 'barra' ? 'BARRA' : panel === 'cocina' ? 'COCINA' : 'ADMINISTRACIÓN'}</small><h2>{panel==='admin'?'Comandas de camarero':'Mesas y para llevar · Comandas de camarero'}</h2><p>{error ? 'Sin conexión con las comandas' : cargando ? 'Comprobando…' : activas.length ? <strong>{activas.length} {activas.length===1?'activa':'activas'}</strong> : 'Sin comandas activas'}</p></div>
       <button type="button" className="cm-alt" onClick={()=>void refresh()}>Actualizar</button></div>
     {!gestion&&panel!=='admin'&&<AvisosCobroComanda avisos={error?[]:avisosCobro} sonoro />}
+    {panel==='barra'&&ticketCobrado&&<div className="cm-cobro-guardado">
+      <span role="status">Cobro guardado · {ticketCobrado.servicio}</span>
+      <button type="button" className="cm-primary" onClick={()=>setTicketBarra(ticketCobrado)}>Imprimir ticket</button>
+      <button type="button" className="cm-alt" onClick={()=>setTicketCobrado(null)}>Cerrar aviso</button>
+    </div>}
     {cobrando&&<fieldset disabled={busy} className="cm-ronda"><legend>{mesaLabel(cobrando.mesa)} · {moneda(cobrando.ticket_barra?.totalCent??0)}</legend>
       <label>Método <select value={metodo} onChange={e=>setMetodo(e.target.value)}><option value="efectivo">Efectivo</option><option value="terminal">Terminal externo</option></select></label>
       <label><input type="checkbox" checked={confirmado} onChange={e=>setConfirmado(e.target.checked)} /> {cobrando.mesa===null?'Ya entregamos el pedido y recibimos el importe completo.':'Ya servimos la mesa y recibimos el importe completo.'}</label>
@@ -193,11 +214,17 @@ export function ComandasPanel({panel, independiente=false, oculto=false, gestion
       <button type="button" className={filtroComandas==='activas'?'cm-primary':'cm-alt'} aria-pressed={filtroComandas==='activas'} onClick={()=>setFiltroComandas('activas')}>Activas ({activas.length})</button>
       <button type="button" className={filtroComandas==='finalizadas'?'cm-primary':'cm-alt'} aria-pressed={filtroComandas==='finalizadas'} onClick={()=>setFiltroComandas('finalizadas')}>Finalizadas ({finalizadas.length})</button>
     </div>
-    {cargando?<p>Cargando comandas…</p>:!visibles.length&&!error?<p>{filtroComandas==='finalizadas'?'No hay comandas finalizadas en esta jornada.':'No hay comandas activas en esta jornada.'}</p>:
-      <div className="cm-rondas">{visibles.map(r=><Ronda key={r.id} row={r} panel={panel} busy={busy} onAction={r=>void marcar(r)} onCobro={r=>{setAviso('');setMetodo('efectivo');setConfirmado(false);setCobrando(r);}} onTicket={r=>{
-        const datos=r.ticket_barra;if(!datos)return;
-        setTicketBarra({referencia:r.id.slice(0,8).toUpperCase(),momento:fecha.format(new Date(r.creada_en)),servicio:mesaLabel(r.mesa),origen:'Camarero',total:Number.isSafeInteger(datos.totalCent)?datos.totalCent/100:null,pago:r.cobrada===true?'Cobrado':r.cobrada===false?'Pendiente de cobro en Caja':'Cobro sin verificar',lineas:datos.lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad,precio:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent/100:null,subtotal:typeof l.precioCent==='number'&&Number.isSafeInteger(l.precioCent)?l.precioCent*l.cantidad/100:null,opciones:l.opciones,nota:l.nota}))});
-      }} />)}</div>}
+    {cargando?<p>Cargando comandas…</p>:<>
+      {!!visibles.length&&<div className="cm-rondas">{visibles.map(pintarRonda)}</div>}
+      {!visibles.length&&!error&&(filtroComandas==='finalizadas'||!pendientesCobro.length)&&<p>{filtroComandas==='finalizadas'?'No hay comandas finalizadas en esta jornada.':'No hay comandas activas en esta jornada.'}</p>}
+      {filtroComandas==='activas'&&!!pendientesCobro.length&&<section aria-label="Pendientes de cobro" className="cm-cobros-compactos">
+        <h3>Pendientes de cobro ({pendientesCobro.length})</h3>
+        {pendientesCobro.map(r=><details key={r.id}>
+          <summary><strong>{mesaLabel(r.mesa)}</strong><span>{fecha.format(new Date(r.creada_en))}{panel==='barra'&&r.ticket_barra?' · '+moneda(r.ticket_barra.totalCent):''}</span></summary>
+          {pintarRonda(r)}
+        </details>)}
+      </section>}
+    </>}
   </section>{ticketBarra&&<TicketBarra ticket={ticketBarra} cerrar={()=>setTicketBarra(null)} />}</div>;
 }
 function AvisosRecogida(){

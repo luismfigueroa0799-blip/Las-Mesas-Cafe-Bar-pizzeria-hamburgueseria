@@ -177,6 +177,7 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
       return send(200,{avisosCobro,comandas:r.rows.map((row:any)=>({
         ...row,
         cobrada:cobros?.has(String(row.id)),
+        lista_para_entrega:row.barra_listo!==false&&row.cocina_listo!==false,
         lineas:col ? row.lineas.filter((x:any)=>x.estacion===panel).map(({nombre,cantidad,opciones,nota}:any)=>({nombre,cantidad,...(Array.isArray(opciones)&&opciones.length?{opciones:opciones.map((o:any)=>({nombre:o.nombre}))}:{}),...(nota?{nota}:{})})) : row.lineas,
         // La cola sigue separada por estación. Solo Barra recibe un documento completo al finalizar.
         solo_ticket:panel==='barra'&&row.barra_listo===null,
