@@ -136,7 +136,7 @@ export async function operarComandas(req: any,res: any,deps: Dependencias = oper
         const r=await pool.query(`select p.id::text as id,p.name,p.price,p.category_id,to_jsonb(p)->'option_group_ids' as grupos
           from public.products p where p.is_available is distinct from false and p.price > 0 order by p.category_id nulls last,p.name`);
         const grupos=await opcionesCatalogo(pool,r.rows);
-        return send(200,{catalogo:r.rows.map((x:any)=>({id:x.id,nombre:x.name,precioCent:Math.round(Number(x.price)*100),estacion:estacion(x.category_id,x.name),optionGroups:gruposProducto(x,grupos)}))});
+        return send(200,{catalogo:r.rows.map((x:any)=>({id:x.id,nombre:x.name,categoriaId:x.category_id,precioCent:Math.round(Number(x.price)*100),estacion:estacion(x.category_id,x.name),optionGroups:gruposProducto(x,grupos)}))});
       }
       const col=panel==='cocina'?'cocina_listo':panel==='barra'?'barra_listo':null;
       const r=await pool.query(`select id,mesa,lineas,total_cent,cocina_listo,barra_listo,servida_en,creada_en from public.camarero_comandas

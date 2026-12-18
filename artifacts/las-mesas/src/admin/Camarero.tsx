@@ -2,16 +2,24 @@ import { diaOperativo } from './dia-operativo';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Login from './Login';
 import ProductOptionsModal from '@/ProductOptionsModal';
-import type { OptionGroup } from '@/products';
+import { CATEGORIES, type OptionGroup } from '@/products';
 import type { CartOpcion } from '@/CartContext';
 import InstalarPanel from './InstalarPanel';
 import './camarero.css';
 
 type Panel = 'camarero' | 'barra' | 'cocina' | 'admin';
-type Articulo = {id:string; nombre:string; estacion:'barra'|'cocina'; precioCent:number; optionGroups?:OptionGroup[]};
+type Articulo = {id:string; nombre:string; estacion:'barra'|'cocina'; precioCent:number; categoriaId?:number|null; optionGroups?:OptionGroup[]};
 type ItemTomado = Articulo & {clave:string;cantidad:number;opciones:CartOpcion[];nota:string};
 type DetalleComanda = {opciones?:{nombre:string}[];nota?:string};
 type Comanda = {id:string; mesa:number; lineas:(Partial<Articulo>&DetalleComanda&{nombre:string;cantidad:number})[]; total_cent:number; cocina_listo?:boolean|null; barra_listo?:boolean|null; servida_en:string|null; creada_en:string};
+const normalizarCarta=(s:string)=>s.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const categoriaDe=(p:Articulo)=>{
+  const id=Number(p.categoriaId);
+  if(id===1||id===2)return 'Hamburguesas';
+  const real=CATEGORIES.find(c=>c.id===id&&id!==15);
+  return real?.name??(p.estacion==='barra'?'Otras bebidas':'Otros productos');
+};
+const categoriaIcono=(s:string)=>(({ 'Hamburguesas':'🍔','Pizzas':'🍕','Papas':'🍟','Cervezas':'🍺','Refrescos, aguas y zumos':'🥤','Cafés e infusiones':'☕','Vinos':'🍷','Perritos':'🌭','Platos combinados':'🍽️','Pan de ajo':'🥖','Bocadillos calientes':'🥪','Sándwiches calientes':'🥪'} as Record<string,string>)[s]??'▦');
 const mesas=Array.from({length:9},(_,i)=>i+1);
 const euros=new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'});
 const moneda=(n:number)=>euros.format(n/100);
@@ -154,9 +162,11 @@ function AvisosRecogida(){
   </div>;
 }
 const catalogoDemo: Articulo[] = [
-  {id:'6',nombre:'La Encerrona',precioCent:1480,estacion:'cocina',optionGroups:[{id:'1',name:'Quitar ingredientes',type:'quitar',required:false,min:0,max:2,options:[{id:'1',name:'Sin cebolla',extraPrice:0,available:true},{id:'2',name:'Sin lechuga',extraPrice:0,available:true}]}]},
-  {id:'15',nombre:'Papas pequeñas',precioCent:300,estacion:'cocina',optionGroups:[{id:'2',name:'Extras',type:'extra',required:false,min:0,max:2,options:[{id:'3',name:'Queso',extraPrice:1.10,available:true},{id:'4',name:'Huevo',extraPrice:0.50,available:true}]}]},
-  {id:'103',nombre:'Pepsi Cola',precioCent:200,estacion:'barra'},
+  {id:'6',nombre:'La Encerrona',categoriaId:1,precioCent:1480,estacion:'cocina',optionGroups:[{id:'1',name:'Quitar ingredientes',type:'quitar',required:false,min:0,max:2,options:[{id:'1',name:'Sin cebolla',extraPrice:0,available:true},{id:'2',name:'Sin lechuga',extraPrice:0,available:true}]}]},
+  {id:'15',nombre:'Papas pequeñas',categoriaId:5,precioCent:300,estacion:'cocina',optionGroups:[{id:'2',name:'Extras',type:'extra',required:false,min:0,max:2,options:[{id:'3',name:'Queso',extraPrice:1.10,available:true},{id:'4',name:'Huevo',extraPrice:0.50,available:true}]}]},
+  {id:'103',nombre:'Pepsi Cola',categoriaId:11,precioCent:200,estacion:'barra'},
+  {id:'104',nombre:'Cerveza de prueba',categoriaId:12,precioCent:200,estacion:'barra'},
+  {id:'105',nombre:'Pizza de prueba',categoriaId:9,precioCent:900,estacion:'cocina'},
 ];
 function TomarComanda({demo=false}:{demo?:boolean}){
   const filasDemo=useRef<Comanda[]>([]);
@@ -179,7 +189,7 @@ function TomarComanda({demo=false}:{demo?:boolean}){
   const [pending,setPending]=useState<Pendiente|null>(()=>demo?null:leerPendiente());
   const [mesa,setMesa]=useState(()=>{
     const destino=Number(new URLSearchParams(location.search).get('mesa'));
-    return demo?1:leerPendiente()?.mesa??(mesas.includes(destino)?destino:0);
+    return demo?(mesas.includes(destino)?destino:0):leerPendiente()?.mesa??(mesas.includes(destino)?destino:0);
   });
   const rondasSeccion=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
@@ -187,7 +197,9 @@ function TomarComanda({demo=false}:{demo?:boolean}){
       rondasSeccion.current?.scrollIntoView({block:'start'});
     }
   },[cargando,demo]);
-  const [drafts,setDrafts]=useState<Record<number,ItemTomado[]>>({}),[catalogo,setCatalogo]=useState<Articulo[]>([]),[buscar,setBuscar]=useState('');
+  const [drafts,setDrafts]=useState<Record<number,ItemTomado[]>>({}),[catalogo,setCatalogo]=useState<Articulo[]>([]),[buscar,setBuscar]=useState(''),[categoriaActiva,setCategoriaActiva]=useState<string|null>(null);
+  const categoriasRef=useRef<HTMLHeadingElement>(null), productosRef=useRef<HTMLHeadingElement>(null);
+  const enfocar=(ref:typeof categoriasRef)=>requestAnimationFrame(()=>ref.current?.focus());
   const [personalizar,setPersonalizar]=useState<Articulo|null>(null);
   const [aviso,setAviso]=useState(''),[busy,setBusy]=useState(false),[errorCarta,setErrorCarta]=useState('');
   const locked=useRef(false);
@@ -196,6 +208,9 @@ function TomarComanda({demo=false}:{demo?:boolean}){
     catch(e){setErrorCarta(e instanceof Error?e.message:'No se pudo cargar la carta.');}
   },[enviar]);
   useEffect(()=>{void carta();},[carta]);
+  const categorias=[...new Set(catalogo.map(categoriaDe))];
+  const busqueda=normalizarCarta(buscar);
+  const visibles=catalogo.filter(p=>(!categoriaActiva||categoriaDe(p)===categoriaActiva)&&(!busqueda||normalizarCarta(p.nombre).includes(busqueda)||normalizarCarta(categoriaDe(p)).includes(busqueda)));
   const items=drafts[mesa]??[];
   const totalLinea=(p:ItemTomado)=>p.cantidad*(p.precioCent+p.opciones.reduce((a,o)=>a+Math.round(o.extraPrice*100),0));
   const subtotal=items.reduce((s,p)=>s+totalLinea(p),0);
@@ -239,21 +254,28 @@ function TomarComanda({demo=false}:{demo?:boolean}){
     setDrafts(prev=>({...prev,[mesa]:(prev[mesa]??[]).map(x=>x.clave===clave?{...x,cantidad:x.cantidad-1}:x).filter(x=>x.cantidad>0)}));
   }
   return <main className="cm-pagina cm-panel">
-    <header className="cm-head"><div><small>LAS MESAS · CAMARERO</small><h1>{mesa?mesaLabel(mesa):'Elige mesa'}</h1></div><InstalarPanel panel="camarero" className="cm-alt" /></header>
+    <header className="cm-head"><div><small>LAS MESAS · CAMARERO</small><h1>{mesa?mesaLabel(mesa):'Elige mesa'}</h1></div>{!demo&&<InstalarPanel panel="camarero" className="cm-alt" />}</header>
     {demo?<p className="cm-aviso">Prueba aislada: no envía pedidos ni avisos reales.</p>:<AvisosRecogida />}
     {(aviso||error)&&<p role="status" className="cm-aviso">{aviso||error}</p>}
     {!mesa?<div className="cm-mesas" aria-label="Nueve mesas">{mesas.map(n=>{
       const lista=rows.some(r=>r.mesa===n&&!r.servida_en&&listo(r));
       const rondas=rows.filter(r=>r.mesa===n);
-      return <button className="cm-mesa" type="button" key={n} onClick={()=>{setMesa(n);setBuscar('');setAviso('');}}><strong>{mesaLabel(n)}</strong><small>{lista?'Lista para servir':rondas.length?`${rondas.length} ronda(s)`:'Sin comandas tuyas'}</small></button>;
+      return <button className="cm-mesa" type="button" key={n} onClick={()=>{setMesa(n);setCategoriaActiva(null);setBuscar('');setAviso('');enfocar(categoriasRef);}}><strong>{mesaLabel(n)}</strong><small>{lista?'Lista para servir':rondas.length?`${rondas.length} ronda(s)`:'Sin comandas tuyas'}</small></button>;
     })}</div>:<>
-      <div className="cm-head"><button type="button" className="cm-alt" disabled={busy||!!pending} onClick={()=>{setMesa(0);setAviso('');}}>Cambiar mesa</button><button type="button" className="cm-alt" onClick={()=>void carta()}>Actualizar carta</button></div>
+      <div className="cm-head"><button type="button" className="cm-alt" disabled={busy||!!pending} onClick={()=>{setMesa(0);setCategoriaActiva(null);setBuscar('');setAviso('');}}>Cambiar mesa</button><button type="button" className="cm-alt" onClick={()=>void carta()}>Actualizar carta</button></div>
       {errorCarta&&<p className="cm-error">{errorCarta}</p>}
-      <label className="cm-buscar">Buscar producto <input value={buscar} onChange={e=>setBuscar(e.target.value)} placeholder="Pizza, cerveza…" /></label>
-      {(['cocina','barra'] as const).map(est=>{
-        const lista=catalogo.filter(p=>p.estacion===est&&p.nombre.toLocaleLowerCase().includes(buscar.trim().toLocaleLowerCase()));
-        return lista.length>0&&<section key={est} className="cm-productos"><h2>{est==='cocina'?'Para comer':'Para beber'}</h2><ul>{lista.map(p=><li key={p.id}><div><strong>{p.nombre}</strong><small>{moneda(p.precioCent)}</small></div><div className="cm-controls"><button className="cm-alt" type="button" disabled={busy||!!pending} aria-label={'Personalizar '+p.nombre} onClick={()=>setPersonalizar(p)}>Personalizar</button>{!p.optionGroups?.some(g=>g.options.some(o=>o.available))&&<button className="cm-alt" type="button" disabled={busy||!!pending} aria-label={'Añadir '+p.nombre} onClick={()=>agregar(p)}>+</button>}</div></li>)}</ul></section>;
-      })}
+      {categoriaActiva&&<button type="button" className="cm-alt cm-categorias-volver" onClick={()=>{setCategoriaActiva(null);setBuscar('');enfocar(categoriasRef);}}>← Categorías</button>}
+      <label className="cm-buscar">{categoriaActiva?'Buscar en esta categoría':'Buscar en toda la carta'} <input type="search" value={buscar} onChange={e=>setBuscar(e.target.value)} placeholder="Pizza, cerveza…" /></label>
+      {!categoriaActiva&&!busqueda?<section className="cm-categorias" aria-labelledby="cm-categorias-titulo">
+        <h2 id="cm-categorias-titulo" ref={categoriasRef} tabIndex={-1}>Categorías</h2>
+        <div className="cm-categorias-grid">{categorias.map(nombre=>{const total=catalogo.filter(p=>categoriaDe(p)===nombre).length;return <button key={nombre} type="button" className="cm-categoria" onClick={()=>{setCategoriaActiva(nombre);setBuscar('');enfocar(productosRef);}}>
+          <span aria-hidden="true">{categoriaIcono(nombre)}</span><strong>{nombre}</strong><small>{total} {total===1?'producto':'productos'}</small>
+        </button>;})}</div>
+        {!categorias.length&&!errorCarta&&<p>No hay productos disponibles o la carta se está cargando.</p>}
+      </section>:<section className="cm-productos" aria-labelledby="cm-categoria-productos">
+        <h2 id="cm-categoria-productos" ref={productosRef} tabIndex={-1}>{categoriaActiva??'Resultados de la búsqueda'}</h2>
+        {!visibles.length?<p>No hay productos que coincidan.</p>:<ul>{visibles.map(p=><li key={p.id}><div><strong>{p.nombre}</strong><small>{moneda(p.precioCent)}{!categoriaActiva?' · '+categoriaDe(p):''}</small></div><div className="cm-controls"><button className="cm-alt" type="button" disabled={busy||!!pending} aria-label={'Personalizar '+p.nombre} onClick={()=>setPersonalizar(p)}>Personalizar</button>{!p.optionGroups?.some(g=>g.options.some(o=>o.available))&&<button className="cm-alt" type="button" disabled={busy||!!pending} aria-label={'Añadir '+p.nombre} onClick={()=>agregar(p)}>+</button>}</div></li>)}</ul>}
+      </section>}
       {!!items.length&&<section className="cm-productos"><h2>Comanda por enviar</h2><ul>{items.map(x=><li key={x.clave}><div><strong>{x.cantidad} × {x.nombre}</strong><small>{[...x.opciones.map(o=>o.optionName),x.nota&&'Nota: '+x.nota].filter(Boolean).join(' · ')}</small><small>{moneda(totalLinea(x))}</small></div><button className="cm-alt" disabled={busy||!!pending} type="button" onClick={()=>quitar(x.clave)} aria-label={'Quitar una unidad de '+x.nombre}>−</button></li>)}</ul></section>}
       {personalizar&&<ProductOptionsModal product={{id:personalizar.id,name:personalizar.nombre,price:moneda(personalizar.precioCent),optionGroups:personalizar.optionGroups}} onClose={()=>setPersonalizar(null)} onAdd={(ops,nota,n)=>{agregar(personalizar,ops,nota,n);setPersonalizar(null);}} />}
       <div className="cm-envio"><div><strong>{pending?'Envío pendiente':moneda(subtotal)}</strong><small>{pending?'Reintento seguro':items.reduce((a,x)=>a+x.cantidad,0)+' uds. · Sin cobro'}</small></div><button className="cm-primary" type="button" disabled={busy||(!pending&&!items.length)||!!error} onClick={()=>void submit()}>{busy?'Un momento…':pending?'Reintentar envío':'Enviar comanda'}</button></div>
