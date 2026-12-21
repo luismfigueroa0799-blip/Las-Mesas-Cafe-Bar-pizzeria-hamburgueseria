@@ -1,52 +1,42 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import './bienvenida.css';
+import { useEffect, useRef } from 'react';
 
 const CLAVE = 'las-mesas:bienvenida-v1';
-const LOGO = '/assets/bienvenida-ligera.webp';
 
+// Anima el logo que ya está en la cabecera; la portada permanece visible.
 export default function Bienvenida({ ruta }: { ruta: string }) {
   const rutaInicial = useRef(ruta);
-  const inicio = useRef(false);
-  const [mostrar, setMostrar] = useState(false);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (rutaInicial.current !== '/' || window.location.pathname !== '/' ||
       window.location.search || window.location.hash ||
       document.visibilityState !== 'visible' ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    try {
-      if (!inicio.current && sessionStorage.getItem(CLAVE)) return;
-      sessionStorage.setItem(CLAVE, '1');
-      inicio.current = true;
-    } catch {
-      return; // Si no se puede respetar «una vez», no se muestra.
-    }
-
-    setMostrar(true);
-    const ocultar = () => setMostrar(false);
-    const tiempo = window.setTimeout(ocultar, 900);
-    window.addEventListener('pagehide', ocultar);
+    const logo = document.querySelector<HTMLElement>('.site-header .brand-seal');
+    if (!logo || typeof logo.animate !== 'function') return;
+    let animacion: Animation | undefined;
+    let segundo = 0;
+    const primero = window.requestAnimationFrame(() => {
+      segundo = window.requestAnimationFrame(() => {
+        if (window.location.pathname !== '/' || document.visibilityState !== 'visible') return;
+        try {
+          if (sessionStorage.getItem(CLAVE)) return;
+          sessionStorage.setItem(CLAVE, '1');
+        } catch {
+          return;
+        }
+        animacion = logo.animate(
+          [{ transform: 'scale(.9)', opacity: .8 }, { transform: 'scale(1)', opacity: 1 }],
+          { duration: 280, easing: 'ease-out' },
+        );
+      });
+    });
     return () => {
-      window.clearTimeout(tiempo);
-      window.removeEventListener('pagehide', ocultar);
+      window.cancelAnimationFrame(primero);
+      window.cancelAnimationFrame(segundo);
+      animacion?.cancel();
     };
   }, []);
 
-  if (!mostrar || ruta !== '/') return null;
-  return (
-    <div className="lm-bienvenida" aria-hidden="true" data-testid="bienvenida-las-mesas"
-      onAnimationEnd={(event) => {
-        if (event.currentTarget === event.target) setMostrar(false);
-      }}>
-      <div className="lm-bienvenida-marca">
-        <svg className="lm-bienvenida-arcos" viewBox="0 0 360 254" focusable="false">
-          <path pathLength="100" d="M66 38C15 75 13 168 65 212" />
-          <path pathLength="100" d="M294 38C345 75 347 168 295 212" />
-        </svg>
-        <img src={LOGO} alt="" width="560" height="391" decoding="async" fetchPriority="low"
-          onError={() => setMostrar(false)} />
-      </div>
-    </div>
-  );
+  return null;
 }
