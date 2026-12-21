@@ -3209,13 +3209,13 @@ html:not(.dark) #carta .eyebrow,
 html:not(.dark) #conocenos .home-about-copy .eyebrow,
 html:not(.dark) .home-visit-heading .eyebrow,
 html:not(.dark) .home-visit-card .eyebrow,
-html:not(.dark) #carta .allergen-note b { color: #775417; }
+html:not(.dark) #carta .allergen-note b { color: #775417 !important; }
 html:not(.dark) #carta .dish-count,
 html:not(.dark) #carta .allergen-note { color: #5e5b62; }
 html:not(.dark) #carta .product-card-price { color: #775417 !important; }
 html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"],
 html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"]:hover,
-html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"]:focus-visible { color: #231b0b; }
+html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"]:focus-visible { color: #231b0b !important; }
 html:not(.dark) .cookie-consent-eyebrow { color: #775417; }
 html .cookie-button-primary, html.dark .cookie-button-primary { color: #fff; background-color: #526439; border-color: #526439; }
 html .cookie-button-primary:hover, html.dark .cookie-button-primary:hover { background-color: #45572e; }
