@@ -3219,3 +3219,17 @@ html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"]:focus-v
 html:not(.dark) .cookie-consent-eyebrow { color: #775417; }
 html .cookie-button-primary, html.dark .cookie-button-primary { color: #fff; background-color: #526439; border-color: #526439; }
 html .cookie-button-primary:hover, html.dark .cookie-button-primary:hover { background-color: #45572e; }
+
+/* Las secciones de visita no necesitan maquetarse mientras están fuera de la vista. */
+@supports (content-visibility: auto) {
+  #contenido-principal:has(> .home-hero) > :is(.home-about, .home-visit, .home-review) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 28rem;
+  }
+  #contenido-principal:has(> .home-hero) > :is(.home-about, .home-visit, .home-review):is(:target, :focus-within) {
+    content-visibility: visible;
+  }
+  #contenido-principal:has(> .home-hero) > :is(.home-about, .home-visit, .home-review):has(:target) {
+    content-visibility: visible;
+  }
+}
