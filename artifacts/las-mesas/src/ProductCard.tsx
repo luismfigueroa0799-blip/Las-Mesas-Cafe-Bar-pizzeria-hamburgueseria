@@ -39,7 +39,13 @@ const ProductCard: React.FC<ProductCardProps> = ({
   const [size, setSize] = useState(selectedSize);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [fotoFallida, setFotoFallida] = useState<string | null>(null);
+  const [sinOptimizar, setSinOptimizar] = useState<string | null>(null);
   const foto = product.image_url && product.image_url !== fotoFallida ? product.image_url : null;
+  const adaptable = foto && foto !== sinOptimizar &&
+    foto.startsWith('https://res.cloudinary.com/fejazq16/image/upload/v');
+  const variantes = adaptable
+    ? [400, 720, 1080].map(w => foto.replace('/upload/', '/upload/f_auto,q_auto,c_limit,w_' + w + '/') + ' ' + w + 'w').join(', ')
+    : undefined;
   // Agotado: el panel de inventario (/admin/inventario) lo marca.
   const disponible = product.disponible !== false;
 
@@ -52,8 +58,10 @@ const ProductCard: React.FC<ProductCardProps> = ({
         {foto ? (
           <img
             src={foto}
+            srcSet={variantes}
+            sizes={variantes ? "(max-width: 640px) 95vw, (max-width: 1024px) 46vw, 360px" : undefined}
             alt={product.name}
-            onError={() => setFotoFallida(foto)}
+            onError={() => adaptable ? setSinOptimizar(foto) : setFotoFallida(foto)}
             className="h-full w-full object-cover"
             width="400"
             height="300"

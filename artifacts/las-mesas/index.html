@@ -6,6 +6,17 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="preload" href="/fonts/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/playfair-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <script>
+      if (location.pathname === '/') {
+        const hero = document.createElement('link');
+        hero.rel = 'preload';
+        hero.as = 'image';
+        hero.imageSrcset = '/assets/portada-640.webp 640w, /assets/portada-1120.webp 1120w';
+        hero.imageSizes = '(max-width: 800px) 100vw, 79vw';
+        hero.fetchPriority = 'high';
+        document.head.appendChild(hero);
+      }
+    </script>
     <title>Las Mesas · Café &amp; Bar</title>
     <script defer src="/pwa/paneles-v1.js?v=3"></script>
     <meta name="description" content="Las Mesas · Café &amp; Bar, en Las Mesas Bajas, Gran Canaria. Un lugar de barrio para comer, reunirse y jugar al billar. Consulta la carta, el horario y solicita tu mesa." />

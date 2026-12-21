@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import './bienvenida.css';
 
 const CLAVE = 'las-mesas:bienvenida-v1';
-const LOGO = '/assets/bienvenida-las-mesas.webp';
+const LOGO = '/assets/bienvenida-ligera.webp';
 
 export default function Bienvenida({ ruta }: { ruta: string }) {
   const rutaInicial = useRef(ruta);
@@ -25,7 +25,7 @@ export default function Bienvenida({ ruta }: { ruta: string }) {
 
     setMostrar(true);
     const ocultar = () => setMostrar(false);
-    const tiempo = window.setTimeout(ocultar, 1800);
+    const tiempo = window.setTimeout(ocultar, 900);
     window.addEventListener('pagehide', ocultar);
     return () => {
       window.clearTimeout(tiempo);

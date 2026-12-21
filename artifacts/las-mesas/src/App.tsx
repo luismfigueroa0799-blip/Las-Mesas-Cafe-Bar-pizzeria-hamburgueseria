@@ -186,7 +186,21 @@ function App() {
   }, [esInicio]);
   const mostrarCarritoFlotante = esInicio || rutaActual === '/carta';
   const esPanel = rutaActual.startsWith('/admin') || rutaActual === '/camarero' || rutaActual === '/login';
-  const cartaActiva = rutaActual === '/carta' || cartOpen || Boolean(mesaActual);
+  const [cartaEnPantalla, setCartaEnPantalla] = useState(false);
+  useEffect(() => {
+    const carta = document.getElementById('carta');
+    if (!esInicio || !carta) return;
+    if (!('IntersectionObserver' in window)) {
+      setCartaEnPantalla(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      setCartaEnPantalla(entry.isIntersecting);
+    });
+    observer.observe(carta);
+    return () => observer.disconnect();
+  }, [esInicio]);
+  const cartaActiva = (esInicio && cartaEnPantalla) || rutaActual === '/carta' || cartOpen || Boolean(mesaActual);
   useEffect(() => { window.lasMesasPwa?.sync(); }, [rutaActual]);
   const [productosVisibles, setProductosVisibles] = useState(12);
   const { cart, addToCart, clearCart } = useCart();

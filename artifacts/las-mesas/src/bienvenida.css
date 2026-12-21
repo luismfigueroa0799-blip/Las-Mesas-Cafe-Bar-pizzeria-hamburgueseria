@@ -6,7 +6,7 @@
   place-items: center;
   pointer-events: none;
   background: radial-gradient(ellipse at 50% 48%, #573320 0%, #312019 52%, #241710 100%);
-  animation: lm-bienvenida-salida 1780ms ease-in-out both;
+  animation: lm-bienvenida-salida 810ms ease-in-out both;
 }
 
 .lm-bienvenida-marca {
@@ -30,13 +30,13 @@
   stroke-width: 1.65;
   stroke-linecap: round;
   stroke-dasharray: 100;
-  animation: lm-bienvenida-trazo 950ms cubic-bezier(.2,.6,.3,1) both;
+  animation: lm-bienvenida-trazo 460ms cubic-bezier(.2,.6,.3,1) both;
 }
 
-.lm-bienvenida-arcos path:nth-child(2) { animation-delay: 90ms; }
+.lm-bienvenida-arcos path:nth-child(2) { animation-delay: 45ms; }
 .lm-bienvenida-marca img {
   object-fit: contain;
-  animation: lm-bienvenida-logo 640ms cubic-bezier(.2,.65,.3,1) 300ms both;
+  animation: lm-bienvenida-logo 300ms cubic-bezier(.2,.65,.3,1) 100ms both;
 }
 
 @keyframes lm-bienvenida-trazo {
