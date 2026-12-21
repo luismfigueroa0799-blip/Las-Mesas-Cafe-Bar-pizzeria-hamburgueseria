@@ -58,7 +58,8 @@ export async function avisar(db:any,r:Reserva,intentos=0,escalado=false,version=
   if (demora && process.env.VERCEL_ENV==='production') {
     try {
       const {send}=await import('@vercel/queue');
-      await send('avisos-reserva',{tipo:'reserva',codigo:r.codigo},
+      // Vercel admite un solo disparador de cola por función. El receptor distingue el tipo.
+      await send('cobros-mesa',{tipo:'reserva',codigo:r.codigo},
         {delaySeconds:demora+5,idempotencyKey:r.codigo+'-'+version});
     } catch { console.warn('[reservas] recuperación programada pendiente'); }
   }

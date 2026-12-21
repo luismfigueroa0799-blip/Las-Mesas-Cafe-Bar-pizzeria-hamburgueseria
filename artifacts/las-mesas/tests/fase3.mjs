@@ -104,7 +104,9 @@ test('F3.8 propuesta de firewall y configuración de la cola',()=>{
     assert.equal(regla.action.mitigate.rateLimit.limit,regla===reglas[0]?90:180);
   }
   const v=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
-  assert.deepEqual(v.functions['api/webhook.ts'].experimentalTriggers.map(t=>t.topic),['cobros-mesa','avisos-reserva']);
+  assert.deepEqual(v.functions['api/webhook.ts'].experimentalTriggers,[{type:'queue/v2beta',topic:'cobros-mesa'}]);
+  const emisor=readFileSync(new URL('../api/_avisos-reserva.ts',import.meta.url),'utf8');
+  assert.ok(emisor.includes("send('cobros-mesa',{tipo:'reserva',codigo:r.codigo}"));
   assert.equal(v.crons[0].path,'/api/solicitud-celebracion');
 });
 test('F3.9 diagnóstico restringido sin llamar a servicios',async()=>{

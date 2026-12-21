@@ -2,7 +2,7 @@
   "framework": "vite",
   "crons": [{ "path": "/api/solicitud-celebracion", "schedule": "15 6 * * *" }],
   "functions": {
-    "api/webhook.ts": { "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "cobros-mesa" }, { "type": "queue/v2beta", "topic": "avisos-reserva" }] }
+    "api/webhook.ts": { "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "cobros-mesa" }] }
   },
   "outputDirectory": "dist/public",
   "redirects": [
