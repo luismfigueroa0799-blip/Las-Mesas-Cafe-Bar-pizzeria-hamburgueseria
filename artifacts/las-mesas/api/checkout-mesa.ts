@@ -1,3 +1,4 @@
+import { proteger, entrada } from './_entrada.js';
 import { vincular, entornoValido } from './_pagos.js';
 import { rechazo } from './_servicios.js';
 // Creación de sesión de pago para pedidos de MESA (QR de mesa).
@@ -58,7 +59,7 @@ function responder(res: Res, cuerpo: unknown, estado = 200): void {
 
 function log(mensaje: string, datos?: unknown): void {
   // eslint-disable-next-line no-console
-  console.log(`[checkout-mesa] ${mensaje}`, datos ?? '');
+  console.info('[checkout-mesa] operación registrada');
 }
 
 function urlWebhookN8n(produccion: boolean): string {
@@ -111,6 +112,11 @@ async function pedidoPermitidoPorHorario(): Promise<boolean> {
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'checkout-mesa',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'POST')) return;
   if ((req.method ?? '').toUpperCase() !== 'POST') {
     return responder(res, { error: 'Método no permitido' }, 405);
   }
@@ -220,7 +226,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         texto.slice(0, 220) ??
         `HTTP ${respuesta.status}`;
       log('[checkout-mesa] N8N respondió con error', motivo);
-      return responder(res, { error: motivo }, respuesta.status);
+      return responder(res, { error: 'No se pudo procesar el pedido.' }, respuesta.status);
     }
 
     log('[checkout-mesa] RESPUESTA DE N8N', {
@@ -231,7 +237,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
     const url=datosRespuesta?.checkout_url ?? datosRespuesta?.url;
     const session_id=await vincular(url,String(datosRespuesta?.pedido_id ?? datosRespuesta?.id_pedido ?? ''),Math.round(Number(total)*100));
-    return responder(res,{...datosRespuesta,session_id},200);
+    return responder(res,{ok:true,checkout_url:url,url,session_id,pedido_id:datosRespuesta.pedido_id,total_cents:datosRespuesta.total_cents},200);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       return responder(
@@ -248,4 +254,3 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     );
   }
 }
-

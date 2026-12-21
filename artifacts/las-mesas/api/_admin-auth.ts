@@ -29,6 +29,7 @@ export function rolDeUsuario(usuario: any): RolPanel | null {
 }
 
 export function puedeEntrar(rol: RolPanel | null, panel: RolPanel): boolean {
+  if (panel !== 'admin' && panel !== 'barra' && panel !== 'cocina') return false;
   return rol === 'admin' || rol === panel;
 }
 
@@ -62,9 +63,13 @@ function cookies(req: any): Record<string, string> {
   return result;
 }
 
-function escribirCookies(res: any, access: string, refresh: string, expiresIn = 3600, adicionales: string[] = []): void {
+function escribirCookies(res: any, access: string, refresh: string, expiresIn: number, adicionales: string[] = []): void {
   const secure = esSeguro() ? '; Secure' : '';
-  const accessAge = Math.max(60, Math.min(Number(expiresIn) || 3600, 3600));
+  if (!access || !refresh || !Number.isFinite(expiresIn) || expiresIn < 1) {
+    throw new Error('Sesión incompleta o caducada.');
+  }
+  // Supabase expires_in y Max-Age usan segundos. No prolongar la vigencia del token.
+  const accessAge = Math.min(Math.floor(expiresIn), 3600);
   const refreshAge = 60 * 60 * 24 * 30;
   res.setHeader('Set-Cookie', [
     `${nombreCookie('access')}=${encodeURIComponent(access)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${accessAge}${secure}`,
@@ -73,11 +78,12 @@ function escribirCookies(res: any, access: string, refresh: string, expiresIn = 
   ]);
 }
 
-export function borrarCookies(res: any): void {
+export function borrarCookies(res: any, adicionales: string[] = []): void {
   const secure = esSeguro() ? '; Secure' : '';
   res.setHeader('Set-Cookie', [
     `${nombreCookie('access')}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`,
     `${nombreCookie('refresh')}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`,
+    ...adicionales,
   ]);
 }
 
@@ -102,6 +108,7 @@ async function usuarioDelToken(token: string): Promise<any | null> {
 
 /** Valida la sesión HttpOnly y la renueva sin invalidar cookies por un fallo temporal. */
 export async function usuarioDeSolicitud(req: any, res: any): Promise<any | null> {
+  res.setHeader('Cache-Control', 'private, no-store');
   const jar = cookies(req);
   const access = jar[nombreCookie('access')] ?? '';
   const refresh = jar[nombreCookie('refresh')] ?? '';
@@ -119,31 +126,64 @@ export async function usuarioDeSolicitud(req: any, res: any): Promise<any | null
     if ([400,401,403].includes(response.status)) return null;
     if (!response.ok) throw new Error('No se pudo renovar la sesión.');
     const session = await response.json();
-    if (!session?.access_token || !session?.refresh_token) throw new Error('Respuesta de renovación incompleta.');
-    const refreshedUser = typeof session.user?.id === 'string' && session.user.id
-      ? session.user : await usuarioDelToken(String(session.access_token));
+    if (!sesionCompleta(session)) throw new Error('Respuesta de renovación incompleta.');
+    const refreshedUser = await usuarioDelToken(session.access_token);
+    if (session.user && session.user.id !== refreshedUser?.id) {
+      throw new Error('La identidad renovada no coincide.');
+    }
     if (!refreshedUser) throw new Error('La renovación no devolvió un usuario verificable.');
     escribirCookies(res, String(session.access_token), String(session.refresh_token), Number(session.expires_in));
     return refreshedUser;
-  } catch {
+  } catch (error) {
+    registrarFalloAuth("verificacion", error);
     if (req && typeof req === 'object') comprobacionesTemporales.add(req);
     return null;
   }
 }
 
+export function sesionCompleta(session: any): boolean {
+  return typeof session?.access_token === 'string' && session.access_token.trim().length > 0
+    && typeof session.refresh_token === 'string' && session.refresh_token.trim().length > 0
+    && Number.isFinite(session.expires_in) && session.expires_in >= 1;
+}
+
 export function guardarSesion(res: any, session: any, cookiesAdicionales: string[] = []): void {
+  if (!sesionCompleta(session)) throw new Error('Sesión incompleta.');
   escribirCookies(res, String(session?.access_token ?? ''), String(session?.refresh_token ?? ''), Number(session?.expires_in), cookiesAdicionales);
 }
 
-export async function cerrarSesion(req: any, res: any): Promise<void> {
+export async function cerrarSesion(req: any, res: any, adicionales: string[] = []): Promise<boolean> {
   const jar = cookies(req);
   const access = jar[nombreCookie('access')] ?? '';
   const refresh = jar[nombreCookie('refresh')] ?? '';
-  const token = access || refresh;
+  borrarCookies(res, adicionales);
+  if (!access && !refresh) return false;
   const key = env().SUPABASE_SECRET_KEY ?? env().SUPABASE_SERVICE_ROLE_KEY ?? '';
   const url = String(env().SUPABASE_URL ?? 'https://fohxajfpnriusuybdteu.supabase.co').replace(/\/+$/, '');
-  if (key && token) {
-    try { await g.fetch(`${url}/auth/v1/logout`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${access || token}` } }); } catch { /* la cookie se invalida aunque Supabase no responda */ }
-  }
-  borrarCookies(res);
+  if (!key) return false;
+  const signal = AbortSignal.timeout(6000);
+  const salir = (jwt: string) => g.fetch(url + '/auth/v1/logout', {
+    method: 'POST', signal, headers: { apikey: key, Authorization: 'Bearer ' + jwt },
+  });
+  try {
+    if (access) {
+      const result = await salir(access);
+      if (result.ok) return true;
+      if (![401, 403].includes(result.status)) return false;
+    }
+    if (!refresh) return false;
+    const renewed = await g.fetch(url + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST', signal, headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: refresh }),
+    });
+    if (!renewed.ok) return false;
+    const jwt = (await renewed.json())?.access_token;
+    return typeof jwt === 'string' && jwt.length > 0 && (await salir(jwt)).ok;
+  } catch { return false; }
+}
+
+export function registrarFalloAuth(etapa: string, error: unknown): void {
+  const status = (error as {status?: unknown} | null)?.status;
+  g.console?.error?.("[auth]", { etapa, status: typeof status === "number" ? status : undefined,
+    tipo: error instanceof TypeError ? "transporte" : "operacion" });
 }

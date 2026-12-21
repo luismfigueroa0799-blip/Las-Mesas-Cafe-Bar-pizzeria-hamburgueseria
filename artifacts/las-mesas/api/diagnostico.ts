@@ -1,3 +1,6 @@
+import { rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
+import { instanteCanario } from './_hora-canaria.js';
+import { proteger, entrada } from './_entrada.js';
 // Diagnostico: comprueba desde el servidor de Vercel que se puede:
 //   1. Resolver y conectar con el webhook de n8n.
 //   2. Leer y escribir en Supabase.
@@ -287,16 +290,36 @@ async function debugPedidoHandler(req: Req, res: Res): Promise<void> {
   const articulos = (pedido.articulos ?? []) as any[];
 
   res.status(200);
-  res.json({
-    pedido,
-    claves: Object.keys(pedido),
-    clavesArticulo: Object.keys(articulos[0] ?? {}),
-    ejemploArticulo: articulos[0] ?? null,
-  });
+  res.json({articulos:articulos.length});
 }
 
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'diagnostico',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'GET POST')) return;
+  if (rolDeUsuario(await usuarioDeSolicitud(req,res))!=='admin') {
+    res.status(403).json({error:'Acceso restringido.'});
+    return;
+  }
+  if (req.query?.vista==='runtime') {
+    const canarias=instanteCanario('2027-06-15','20:00')?.fechaHora.endsWith('+01:00') &&
+      instanteCanario('2027-01-15','20:00')?.fechaHora.endsWith('+00:00');
+    const completa=(process.config.variables as {icu_small?:boolean}).icu_small===false &&
+      new Intl.DateTimeFormat('es',{month:'long',timeZone:'Atlantic/Canary'}).format(new Date('2027-01-15T12:00Z'))==='enero';
+    res.status(200).json({node:process.versions.node,icu:process.versions.icu,completa,canarias});
+    return;
+  }
+  if (req.query?.vista==='esquema-reservas') {
+    const {conexion}=await import('./_pagos.js');
+    const {rows}=await conexion().query(
+      "select column_name, data_type from information_schema.columns where table_schema='public' and table_name='solicitudes_reserva' and column_name in ('fecha','hora')");
+    res.status(200).json({fechaLocal:rows.some((r:any)=>r.column_name==='fecha'&&r.data_type==='date'),
+      horaLocal:rows.some((r:any)=>r.column_name==='hora'&&r.data_type==='time without time zone')});
+    return;
+  }
   const endpoint = req?.query?.__endpoint;
   const endpointSolicitado = Array.isArray(endpoint) ? endpoint[0] : endpoint;
   if (endpointSolicitado === 'debug-pedido') {
@@ -349,7 +372,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       resultado.n8n = {
         ok: false,
         ms: Date.now() - inicio,
-        error: error instanceof Error ? error.message : String(error),
+        error: 'Servicio no disponible',
         causa: error instanceof Error ? String(error.cause ?? '') : '',
       };
     }
@@ -371,7 +394,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     } catch (error) {
       resultado.supabase = {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: 'Servicio no disponible',
       };
     }
   }
@@ -442,7 +465,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
               .map((x: any) => `${x.column_name}:${x.data_type}${x.is_nullable === 'YES' ? '?' : ''}${x.column_default ? '=' + String(x.column_default).slice(0, 22) : ''}`)
               .join(' | ');
           } catch (error) {
-            detalleProductos = 'error: ' + (error instanceof Error ? error.message : String(error));
+            detalleProductos = 'error: ' + ('Servicio no disponible');
           }
         }
 
@@ -459,7 +482,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
             pruebaProductos = 'ok (se puede escribir y borrar en products)';
           } catch (error) {
             pruebaProductos =
-              'FALLO: ' + (error instanceof Error ? error.message : String(error)).slice(0, 300);
+              'FALLO: ' + ('Servicio no disponible').slice(0, 300);
           }
         }
 
@@ -550,7 +573,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
             };
           } catch (error) {
             pruebaAgotado =
-              'FALLO: ' + (error instanceof Error ? error.message : String(error)).slice(0, 300);
+              'FALLO: ' + ('Servicio no disponible').slice(0, 300);
           }
         }
 
@@ -581,7 +604,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
             };
           } catch (error) {
             detalleCelebracion =
-              'error: ' + (error instanceof Error ? error.message : String(error));
+              'error: ' + ('Servicio no disponible');
           }
         }
 
@@ -609,7 +632,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     } catch (error) {
       resultado.neon = {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: 'Servicio no disponible',
         causa: error instanceof Error ? String(error.cause ?? '') : '',
       };
     }
@@ -648,12 +671,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     resultado.ntfy = {
       topic: topicNtfy,
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: 'Servicio no disponible',
     };
   }
 
   res.status(200);
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'no-store, max-age=0');
-  res.json(resultado);
+  const estado=(v:unknown)=>(v as {ok?:boolean} | undefined)?.ok===true;
+  res.json({n8n:estado(resultado.n8n),supabase:estado(resultado.supabase),neon:estado(resultado.neon),ntfy:estado(resultado.ntfy)});
 }

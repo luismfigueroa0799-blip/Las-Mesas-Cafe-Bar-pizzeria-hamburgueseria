@@ -1,4 +1,6 @@
-import { cerrarSesion, esCorreoAdministracion, guardarSesion, origenDelMismoSitio, puedeEntrar, rolDeUsuario, sesionTemporalmenteNoVerificable, usuarioDeSolicitud } from './_admin-auth.js';
+import { limitar } from './_limites.js';
+import { proteger, entrada } from './_entrada.js';
+import { registrarFalloAuth, sesionCompleta, cerrarSesion, esCorreoAdministracion, guardarSesion, origenDelMismoSitio, puedeEntrar, rolDeUsuario, sesionTemporalmenteNoVerificable, usuarioDeSolicitud } from './_admin-auth.js';
 import { autorizarDispositivo, LimiteCamareroError, crearCodigoDispositivo, crearCookieDispositivo, esPanelStaff, listarDispositivos, revocarDispositivo, vincularDispositivo } from './_staff-devices.js';
 
 type Global = Record<string, any>;
@@ -44,7 +46,7 @@ async function authCall(path: string, method: string, body: unknown): Promise<an
   let data: any = {};
   try { data = text ? JSON.parse(text) : {}; } catch { /* no JSON */ }
   if (!response.ok) {
-    const error = new Error(String(data?.msg ?? data?.message ?? data?.error_description ?? data?.error_code ?? data?.error ?? 'No se pudo completar la verificación.')) as Error & { status?: number; code?: string };
+    const error = new Error('Operación de autenticación rechazada.') as Error & { status?: number; code?: string };
     error.status = response.status;
     error.code = String(data?.code ?? data?.error_code ?? '');
     throw error;
@@ -77,17 +79,9 @@ function cookiePendiente(token: string, segundos: number): string {
   return `${nombreCookiePendiente()}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${segundos}${secure}`;
 }
 function errorDeEnvio(error: unknown): string {
-  const detalle = error as Error & { status?: number; code?: string };
-  if (detalle?.status === 429 || /over_email_send_rate_limit|rate limit/i.test(`${detalle?.code ?? ''} ${detalle?.message ?? ''}`)) {
-    return 'Se han solicitado demasiados códigos. Espera un minuto y vuelve a intentarlo.';
-  }
-  if (/email_address_not_authorized/i.test(`${detalle?.code ?? ''} ${detalle?.message ?? ''}`)) {
-    return 'Supabase no autoriza ese destinatario con el SMTP actual. Revisa el proveedor y la dirección remitente.';
-  }
-  if (/smtp|email.*send|sending.*email/i.test(`${detalle?.code ?? ''} ${detalle?.message ?? ''}`)) {
-    return 'Supabase no pudo enviar el correo. Revisa el host, el usuario y la contraseña de aplicación SMTP.';
-  }
-  return 'No se pudo enviar el código. Comprueba la configuración SMTP e inténtalo de nuevo.';
+  return (error as {status?: number})?.status === 429
+    ? "Espera un minuto antes de solicitar otro código."
+    : "No se pudo enviar el código. Inténtalo más tarde.";
 }
 async function usuarioDeToken(token: string): Promise<any | null> {
   const { key, url } = apiAuth();
@@ -96,16 +90,33 @@ async function usuarioDeToken(token: string): Promise<any | null> {
   return response.json();
 }
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'admin-login',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'GET POST DELETE')) return;
+  try { await procesar(req, res); }
+  catch (error) {
+    registrarFalloAuth('acceso', error);
+    responder(res, { error: 'Servicio temporalmente no disponible.' }, 503);
+  }
+}
+
+async function procesar(req: Req, res: Res): Promise<void> {
   const method = String(req.method ?? 'GET').toUpperCase();
   if (method === 'DELETE') {
     if (!origenDelMismoSitio(req)) { responder(res, { error: 'Origen no autorizado.' }, 403); return; }
-    await cerrarSesion(req, res); responder(res, { ok: true }); return;
+    const revocada = await cerrarSesion(req, res, [cookiePendiente('', 0)]);
+    responder(res, { ok: true, revocacionConfirmada: revocada });
+    return;
   }
 
   if (method === 'GET') {
-    const user = await usuarioDeSolicitud(req, res);
-    const role = rolDeUsuario(user);
-    const requestedPanel = Array.isArray(req.query?.panel) ? req.query?.panel[0] : req.query?.panel;
+    const requestedPanel = req.query?.panel ?? 'admin';
+    if (requestedPanel !== 'admin' && !esPanelStaff(requestedPanel)) {
+      responder(res, { error: 'Panel no válido.' }, 400);
+      return;
+    }
     if (esPanelStaff(requestedPanel)) {
       if (await autorizarDispositivo(req, requestedPanel)) {
         responder(res, { role: requestedPanel, device_authorized: true });
@@ -114,6 +125,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       responder(res, { error: 'Este dispositivo necesita autorización de Administración.', device_required: true, role: requestedPanel }, 403);
       return;
     }
+    const user = await usuarioDeSolicitud(req, res);
+    const role = rolDeUsuario(user);
     if (role === 'admin') { responder(res, { email: user?.email, role }); return; }
     if (role === 'barra' || role === 'cocina') { responder(res, { error: 'Esta cuenta no tiene acceso a Administración.' }, 403); return; }
     if (!user && sesionTemporalmenteNoVerificable(req)) {
@@ -127,8 +140,12 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   const body = leerCuerpo(req);
   const action = String(body.action ?? 'login');
 
+  if (['login','begin_admin_email_code','resend_admin_email_code','verify_admin_email_code','vincular_dispositivo'].includes(action)) {
+    const grupo = action==='vincular_dispositivo' ? 'vincular' : action==='verify_admin_email_code' ? 'codigo' : 'login';
+    if (!await limitar(req,res,grupo,grupo==='vincular'?body.device_code:body.email)) return;
+  }
   if (action === 'vincular_dispositivo') {
-    const panel = String(body.panel ?? '').toLowerCase();
+    const panel = typeof body.panel === 'string' ? body.panel.toLowerCase() : '';
     if (!esPanelStaff(panel)) { responder(res, { error: 'El panel indicado no es válido.' }, 400); return; }
     try {
       const pairing = await vincularDispositivo(String(body.device_code ?? ''), panel, 'Vinculación por código de Administración');
@@ -136,9 +153,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       res.setHeader('Set-Cookie', crearCookieDispositivo(pairing.secret, panel));
       responder(res, { role: panel, device_authorized: true, device_name: pairing.deviceName });
     } catch (error) {
-      if (error instanceof LimiteCamareroError) { responder(res, {error:error.message}, 409); return; }
-      g.console?.error?.('[admin-login] no se pudo vincular el dispositivo:', error);
-      responder(res, { error: (error as Error)?.message ?? 'No se pudo vincular este dispositivo.' }, 503);
+      if (error instanceof LimiteCamareroError) { responder(res, {error:'Se alcanzó el límite de dispositivos.'}, 409); return; }
+      registrarFalloAuth("no se pudo vincular el dispositivo:", error);
+      responder(res, { error: 'No se pudo vincular este dispositivo.' }, 503);
     }
     return;
   }
@@ -152,26 +169,26 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         return;
       }
       if (action === 'crear_codigo_dispositivo') {
-        const panel = String(body.panel ?? '').toLowerCase();
+        const panel = typeof body.panel === 'string' ? body.panel.toLowerCase() : '';
         if (!esPanelStaff(panel)) { responder(res, { error: 'Selecciona un panel válido.' }, 400); return; }
         const code = await crearCodigoDispositivo(panel, String(body.device_name ?? ''), String(admin.id ?? admin.email ?? 'admin'));
         responder(res, { code, expires_in_seconds: 600 });
         return;
       }
-      const id = String(body.device_id ?? '').trim();
+      const id = typeof body.device_id === 'string' ? body.device_id.trim() : '';
       if (!id) { responder(res, { error: 'Falta el dispositivo que quieres revocar.' }, 400); return; }
       const revoked = await revocarDispositivo(id);
       responder(res, { ok: revoked });
     } catch (error) {
-      g.console?.error?.('[admin-login] error gestionando dispositivos:', error);
-      responder(res, { error: (error as Error)?.message ?? 'No se pudo gestionar los dispositivos.' }, 503);
+      registrarFalloAuth("error gestionando dispositivos:", error);
+      responder(res, { error: 'No se pudo gestionar los dispositivos.' }, 503);
     }
     return;
   }
 
   const email = String(body.email ?? '').trim().toLowerCase();
   const { key, url } = apiAuth();
-  if (!key) { responder(res, { error: 'Supabase no está configurado.' }, 503); return; }
+  if (!key) { responder(res, { error: 'Servicio temporalmente no disponible.' }, 503); return; }
 
   if (action === 'begin_admin_email_code') {
     const password = String(body.password ?? '');
@@ -183,15 +200,15 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
       });
       const authenticated = await passwordResponse.json().catch(() => ({}));
-      if (!passwordResponse.ok || rolDeUsuario(authenticated?.user) !== 'admin') {
+      if (!passwordResponse.ok || !sesionCompleta(authenticated) || !authenticated.user?.id
+          || rolDeUsuario(authenticated.user) !== 'admin') {
         responder(res, { error: 'El correo o la contraseña no son correctos.' }, 401); return;
       }
       const data = await authCall('otp', 'POST', { email, create_user: false });
       res.setHeader('Set-Cookie', cookiePendiente(String(authenticated.access_token), 300));
-      responder(res, { code_sent: true, ...(data?.message_id ? { message_id: data.message_id } : {}) });
+      responder(res, { code_sent: true });
     } catch (error) {
-      const detalle = error as Error & { status?: number; code?: string };
-      g.console?.error?.('[admin-login] error al enviar código:', { status: detalle?.status, code: detalle?.code, message: detalle?.message });
+      registrarFalloAuth("error al enviar código:", error);
       res.setHeader('Set-Cookie', cookiePendiente('', 0));
       responder(res, { error: errorDeEnvio(error) }, 502);
     }
@@ -211,8 +228,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       await authCall('otp', 'POST', { email, create_user: false });
       responder(res, { code_sent: true });
     } catch (error) {
-      const detalle = error as Error & { status?: number; code?: string };
-      g.console?.error?.('[admin-login] error al reenviar código:', { status: detalle?.status, code: detalle?.code, message: detalle?.message });
+      registrarFalloAuth("error al reenviar código:", error);
       responder(res, { error: errorDeEnvio(error) }, 502);
     }
     return;
@@ -234,12 +250,13 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const session = await authCall('verify', 'POST', { type: 'email', email, token: code });
       const user = session?.user;
       const role = rolDeUsuario(user);
-      if (!session?.access_token || !session?.refresh_token || role !== 'admin' || user?.id !== pendingUser.id) {
+      if (!sesionCompleta(session) || !user?.id || role !== 'admin' || user?.id !== pendingUser.id) {
         responder(res, { error: 'El código no es válido o ha caducado. Solicita uno nuevo.' }, 401); return;
       }
       guardarSesion(res, session, [cookiePendiente('', 0)]);
       responder(res, { email: user.email, role, expira_en: Number(session.expires_in ?? 3600) });
-    } catch {
+    } catch (error) {
+      registrarFalloAuth('codigo', error);
       responder(res, { error: 'El código no es válido o ha caducado. Solicita uno nuevo.' }, 401);
     }
     return;
@@ -247,16 +264,24 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
   if (action !== 'login') { responder(res, { error: 'Acción no válida.' }, 400); return; }
   const password = String(body.password ?? '');
-  const panelSolicitado = String(body.panel ?? 'admin').toLowerCase();
-  const panel = panelSolicitado === 'barra' || panelSolicitado === 'cocina' ? panelSolicitado : 'admin';
+  const panelSolicitado = body.panel === undefined ? 'admin' : typeof body.panel === 'string' ? body.panel.toLowerCase() : '';
+  if (!['admin', 'barra', 'cocina'].includes(panelSolicitado)) {
+    responder(res, { error: 'Panel no válido.' }, 400);
+    return;
+  }
+  const panel = panelSolicitado as 'admin' | 'barra' | 'cocina';
   if (!email || !password) { responder(res, { error: 'Escribe tu correo y tu contraseña.' }, 400); return; }
   try {
     const auth = await g.fetch(`${url}/auth/v1/token?grant_type=password`, {
       method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
     });
     const data = await auth.json().catch(() => ({}));
-    if (!auth.ok) { responder(res, { error: String(data?.error_description ?? data?.msg ?? 'No hemos podido iniciar sesión.') }, 401); return; }
-    const user = data?.user;
+    if (!auth.ok) { responder(res, { error: 'No se pudo iniciar sesión.' }, 401); return; }
+    if (!sesionCompleta(data) || !data.user?.id) {
+      responder(res, { error: 'No se pudo validar la sesión.' }, 503);
+      return;
+    }
+    const user = data.user;
     const role = rolDeUsuario(user);
     if (!user || !role) { responder(res, { error: 'Esta cuenta no está autorizada para acceder a los paneles.' }, 403); return; }
     if (!puedeEntrar(role, panel)) {
@@ -281,8 +306,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     guardarSesion(res, data, cookiesDispositivo);
     responder(res, { email: user.email, role, expira_en: Number(data?.expires_in ?? 3600) });
   } catch (error) {
-    if (error instanceof LimiteCamareroError) { responder(res, {error:error.message}, 409); return; }
-    g.console?.error?.('[admin-login] error:', error);
-    responder(res, { error: (error as Error)?.message ?? 'No se pudo iniciar sesión.' }, 502);
+    if (error instanceof LimiteCamareroError) { responder(res, {error:'Se alcanzó el límite de dispositivos.'}, 409); return; }
+    registrarFalloAuth("error:", error);
+    responder(res, { error: 'No se pudo iniciar sesión.' }, 502);
   }
 }

@@ -1,3 +1,4 @@
+import { objeto } from './_entrada.js';
 import { firmaValida, entornoValido, confirmar, conexion, entregar } from './_pagos.js';
 
 export async function POST(request:Request) {
@@ -16,10 +17,13 @@ export async function POST(request:Request) {
   let e;
   try { e=JSON.parse(raw.toString('utf8')); }
   catch { return new Response(null,{status:400}); }
+  if(!objeto(e) || typeof e.type !== 'string') return new Response(null,{status:400});
   if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(e?.type))
     return new Response(null,{status:204});
-  const s=e.data?.object;
-  if(!s?.id || !e.id || s.livemode!==e.livemode || !entornoValido(e.livemode))
+  if(!objeto(e.data) || !objeto(e.data.object) || typeof e.id !== 'string' || typeof e.livemode !== 'boolean')
+    return new Response(null,{status:400});
+  const s=e.data.object;
+  if(typeof s.id !== "string" || !s.id || !e.id || s.livemode!==e.livemode || !entornoValido(e.livemode))
     return new Response(null,{status:400});
   if(s.payment_status!=='paid') return new Response(null,{status:204});
   try {

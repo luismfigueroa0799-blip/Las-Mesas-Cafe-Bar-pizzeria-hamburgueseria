@@ -139,6 +139,7 @@ export async function autorizarDispositivo(req: any, panel: PanelStaff): Promise
 }
 
 export async function idDispositivoAutorizado(req: any, panel: PanelStaff): Promise<string | null> {
+  if (!esPanelStaff(panel)) return null;
   const secret = cookieDispositivo(req, panel);
   if (!secret || secret.length < 32) return null;
   await prepararPanel(panel);
@@ -170,6 +171,7 @@ export class LimiteCamareroError extends Error {
   constructor() { super('Ya hay tres dispositivos de Camarero vinculados. Revoca uno en Administración antes de vincular otro.'); }
 }
 export async function vincularDispositivo(code: string, panel: PanelStaff, createdBy: string): Promise<{ secret: string; deviceName: string } | null> {
+  if (!esPanelStaff(panel)) return null;
   const normalizedCode = code.replace(/\s/g, '').toUpperCase();
   if (!/^[A-F0-9]{10}$/.test(normalizedCode)) return null;
   await prepararPanel(panel);

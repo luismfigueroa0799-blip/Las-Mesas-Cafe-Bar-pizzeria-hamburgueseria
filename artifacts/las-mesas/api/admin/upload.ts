@@ -1,3 +1,4 @@
+import { proteger, entrada } from '../_entrada.js';
 // Sube fotos del catálogo a Cloudinary desde una sesión de Administración.
 // Configuración del servidor: CLOUDINARY_URL.
 import { origenDelMismoSitio, rolDeUsuario, usuarioDeSolicitud } from '../_admin-auth.js';
@@ -61,6 +62,11 @@ function nombreSeguro(nombre: string): string {
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'upload',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'POST', 4500000)) return;
   if (!req?.method || req.method !== 'POST') {
     responder(res, { error: 'Método no permitido' }, 405);
     return;
@@ -154,7 +160,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     }
     responder(res, { ok: true, url: resultado.secure_url, nombre: nombreFoto });
   } catch (error) {
-    g.console?.error?.('[upload] no se pudo subir la imagen a Cloudinary:', error);
+    g.console?.error?.('[upload] no se pudo subir la imagen a Cloudinary:');
     responder(res, { error: 'No se pudo subir la foto a Cloudinary. Inténtalo de nuevo.' }, 502);
   }
 }

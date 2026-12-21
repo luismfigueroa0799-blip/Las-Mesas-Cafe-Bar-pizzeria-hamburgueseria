@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Las Mesas · admin-login",
+    "active": true,
+    "conditionGroup": [
+      {
+        "conditions": [
+          {
+            "op": "eq",
+            "type": "path",
+            "value": "/api/admin-login"
+          },
+          {
+            "op": "eq",
+            "type": "method",
+            "value": "POST"
+          }
+        ]
+      }
+    ],
+    "action": {
+      "mitigate": {
+        "action": "rate_limit",
+        "actionDuration": null,
+        "rateLimit": {
+          "action": "rate_limit",
+          "algo": "fixed_window",
+          "keys": [
+            "ip"
+          ],
+          "limit": 90,
+          "window": 600
+        },
+        "redirect": null
+      }
+    }
+  },
+  {
+    "name": "Las Mesas · solicitud-celebracion",
+    "active": true,
+    "conditionGroup": [
+      {
+        "conditions": [
+          {
+            "op": "eq",
+            "type": "path",
+            "value": "/api/solicitud-celebracion"
+          },
+          {
+            "op": "eq",
+            "type": "method",
+            "value": "POST"
+          }
+        ]
+      }
+    ],
+    "action": {
+      "mitigate": {
+        "action": "rate_limit",
+        "actionDuration": null,
+        "rateLimit": {
+          "action": "rate_limit",
+          "algo": "fixed_window",
+          "keys": [
+            "ip"
+          ],
+          "limit": 180,
+          "window": 600
+        },
+        "redirect": null
+      }
+    }
+  }
+]

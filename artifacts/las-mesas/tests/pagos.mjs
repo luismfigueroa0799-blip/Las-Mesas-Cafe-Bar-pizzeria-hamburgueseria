@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {registerHooks} from 'node:module';
-registerHooks({resolve(s,c,next){return next(s==='./_pagos.js'?'./_pagos.ts':s,c)}});
+registerHooks({resolve(s,c,next){return next(s.startsWith('./_')?s.replace(/\.js$/,'.ts'):s,c)}});
 process.env.VERCEL_ENV='preview';
 process.env.STRIPE_SECRET_KEY='sk_test_simulacion';
 process.env.STRIPE_WEBHOOK_SECRET='prueba-local';

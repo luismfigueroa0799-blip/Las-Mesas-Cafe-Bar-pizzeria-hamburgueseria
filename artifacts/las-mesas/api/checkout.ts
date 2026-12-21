@@ -1,3 +1,4 @@
+import { proteger, entrada } from './_entrada.js';
 import {registrarEfectivo,avisosEfectivo} from './_efectivo.js';
 import { vincular, entornoValido, conexion } from './_pagos.js';
 import { rechazo } from './_servicios.js';
@@ -97,15 +98,8 @@ function responder(res: Res, cuerpo: unknown, estado = 200): void {
   res.json(cuerpo);
 }
 
-function log(...args: unknown[]): void {
-  const c = g.console;
-  if (c && typeof c.error === 'function') c.error(...args);
-}
-
-function info(...args: unknown[]): void {
-  const c = g.console;
-  if (c && typeof c.log === 'function') c.log(...args);
-}
+function log(..._args: unknown[]): void { console.warn('[checkout] operación no completada'); }
+function info(..._args: unknown[]): void { /* Sin datos de clientes en logs. */ }
 
 /**
  * Convierte un precio en formato español ("9,50 €", "12,00") a céntimos.
@@ -683,6 +677,11 @@ function leerCuerpo(req: Req): any {
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'checkout',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'POST')) return;
   if (req?.method && req.method !== 'POST') {
     responder(res, { error: 'Método no permitido' }, 405);
     return;
@@ -1058,12 +1057,11 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const p=await registrarEfectivo(db,{mesa:Number(mesa),clave:body.solicitud!,centimos:totalCentimos,
         codigo:'MES-'+mesa+'-'+generarCodigoPedido(),premios:hashesTokensPremio,
         productos:lineas.map(l=>({...l,nota:notaCliente}))});
-      console.info('[efectivo] guardado',{id:p.id,nuevo:p.nuevo});
+      console.info('[efectivo] guardado');
       if(p.nuevo)await avisosEfectivo(db,Number(p.id),Number(mesa)).catch(()=>console.warn('Pedido guardado sin aviso',p.id));
       return responder(res,{ok:true,efectivo:true,codigo:p.codigo,total:totalEuros});
     } catch (error) {
-      const e=error as {code?:string;constraint?:string;column?:string};
-      console.error('[efectivo] fallo al guardar',{codigo:e.code,restriccion:e.constraint,columna:e.column});
+      console.error('[efectivo] fallo al guardar');
       return responder(res,{error:'No se pudo confirmar la comanda. Consulta con barra antes de repetir.'},503);}
   }
   const codigoPedido = generarCodigoPedido();

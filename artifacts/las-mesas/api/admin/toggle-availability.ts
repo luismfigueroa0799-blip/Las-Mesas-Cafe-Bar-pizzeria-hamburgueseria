@@ -1,3 +1,4 @@
+import { proteger, entrada } from '../_entrada.js';
 // API para cambiar la disponibilidad de un producto.
 //
 //   POST /api/admin/toggle-availability
@@ -77,12 +78,17 @@ async function poolDeNeon(): Promise<any | null> {
     });
     return poolNeon;
   } catch (error) {
-    g.console?.error?.('[toggle] no se pudo cargar pg:', error);
+    g.console?.error?.('[toggle] no se pudo cargar pg:');
     return null;
   }
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'toggle-availability',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'POST')) return;
   if (!req?.method || req.method !== 'POST') {
     responder(res, { error: 'Método no permitido' }, 405);
     return;
@@ -137,7 +143,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       menu: 'actualizado',
     });
   } catch (error) {
-    g.console?.error?.('[toggle] error al actualizar:', error);
+    g.console?.error?.('[toggle] error al actualizar:');
     responder(res, { error: 'No se pudo actualizar el producto' }, 502);
   }
 }

@@ -1,3 +1,4 @@
+import { proteger, entrada } from './_entrada.js';
 import { publico } from './_servicios.js';
 import { leerPremiosRuleta } from './_ruleta-configuracion.js';
 // API de la carta: devuelve los productos.
@@ -57,7 +58,7 @@ async function poolDeNeon(): Promise<any | null> {
     });
     return poolNeon;
   } catch (error) {
-    g.console?.error?.('[productos] no se pudo cargar pg:', error);
+    g.console?.error?.('[productos] no se pudo cargar pg:');
     return null;
   }
 }
@@ -69,7 +70,7 @@ async function consultarNeon(sql: string, valores: unknown[] = []): Promise<any[
     const r = await pool.query(sql, valores);
     return r?.rows ?? [];
   } catch (error) {
-    g.console?.error?.('[productos] error en Neon:', error);
+    g.console?.error?.('[productos] error en Neon:');
     return [];
   }
 }
@@ -95,7 +96,7 @@ async function horarioPublico(): Promise<unknown> {
     const resultado = await pool.query('select config from public.business_hours where id = $1', ['local']);
     return resultado.rows?.[0]?.config ?? HORARIO_INICIAL;
   } catch (error) {
-    g.console?.error?.('[productos] no se pudo leer el horario:', error);
+    g.console?.error?.('[productos] no se pudo leer el horario:');
     return HORARIO_INICIAL;
   }
 }
@@ -187,7 +188,7 @@ async function rellenarSiEstaVacia(): Promise<void> {
     }
     g.console?.log?.('[productos] Carta importada en Neon:', origen.length);
   } catch (error) {
-    g.console?.error?.('[productos] no se pudo rellenar la carta:', error);
+    g.console?.error?.('[productos] no se pudo rellenar la carta:');
   }
 }
 
@@ -218,7 +219,7 @@ async function categoriasPorNombre(nombres: string[]): Promise<Map<string, strin
       if (categoria) mapa.set(nombre, categoria);
     }
   } catch (error) {
-    g.console?.error?.('[productos] no se pudieron resolver las categorias:', error);
+    g.console?.error?.('[productos] no se pudieron resolver las categorias:');
   }
   return mapa;
 }
@@ -245,6 +246,11 @@ async function gruposConOpciones(): Promise<any[]> {
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'productos',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'GET POST')) return;
   const vista = String(req?.query?.vista ?? '');
   if (vista === 'revision-carta' && req.method === 'GET') {
     try {
@@ -509,7 +515,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       responder(res, { ganador, premio, token, indiceResultado, nuevoSorteo: true, sectores: sectoresSesion });
       return;
     } catch (error) {
-      g.console?.error?.('[productos] no se pudo procesar la ruleta:', error);
+      g.console?.error?.('[productos] no se pudo procesar la ruleta:');
       responder(res, { error: 'No se pudo iniciar la ruleta. Inténtalo de nuevo.' }, 503);
       return;
     }
@@ -584,7 +590,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
     if (!respuesta.ok) {
       const texto = await respuesta.text();
-      g.console?.error?.('[productos] Supabase respondió', respuesta.status, texto.slice(0, 200));
+      g.console?.error?.('[productos] Supabase respondió', respuesta.status);
       responder(res, { error: 'No se pudo leer el catálogo' }, 502);
       return;
     }
@@ -601,7 +607,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       })),
     );
   } catch (error) {
-    g.console?.error?.('[productos] error:', error);
+    g.console?.error?.('[productos] error:');
     responder(res, { error: 'No se pudo leer el catálogo' }, 502);
   }
 }

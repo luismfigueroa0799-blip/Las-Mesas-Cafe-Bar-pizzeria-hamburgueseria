@@ -1,3 +1,4 @@
+import { proteger, entrada } from './_entrada.js';
 import {prepararCaja,tablaCaja,cobrarEfectivo,recordar} from './_efectivo.js';
 import { entregar } from './_pagos.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -96,7 +97,7 @@ async function poolDeNeon(): Promise<any | null> {
     });
     return poolNeon;
   } catch (error) {
-    g.console?.error?.('[admin] no se pudo cargar pg:', error);
+    g.console?.error?.('[admin] no se pudo cargar pg:');
     return null;
   }
 }
@@ -108,12 +109,17 @@ async function consultarNeon(sql: string, valores: unknown[] = []): Promise<any[
     const r = await pool.query(sql, valores);
     return r?.rows ?? [];
   } catch (error) {
-    g.console?.error?.('[admin] error en Neon:', error);
+    g.console?.error?.('[admin] error en Neon:');
     return [];
   }
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'admin-productos',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'GET POST PATCH DELETE')) return;
   if (req.query?.vista === 'comandas') { await operarComandas(req,res); return; }
   const metodo = String(req?.method ?? 'GET').toUpperCase();
   if (metodo !== 'GET' && !origenDelMismoSitio(req)) {
@@ -126,7 +132,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       responder(res, { error: 'Autoriza este móvil con un código de repartidor.' }, 403);
       return;
     }
-    const permiso = String(cuerpo.permiso ?? '');
+    const permiso = typeof cuerpo.permiso === 'string' ? cuerpo.permiso : '';
     const accion = cuerpo.accion;
     if (metodo !== 'POST' || !/^[a-f0-9]{64}$/.test(permiso) || (accion !== 'ver' && accion !== 'entregar')) {
       responder(res, { error: 'Enlace de reparto inválido.' }, 400);
@@ -136,15 +142,14 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       const pool = await poolDeNeon();
       if (!pool) { responder(res, { error: 'Reparto no disponible.' }, 503); return; }
       const hash = createHash('sha256').update(permiso).digest('hex');
-      const filtro = "reparto_token_hash=$1 and reparto_expira>now() and estado_cocina in ('en_reparto','entregado')";
       if (accion === 'entregar') {
         await pool.query(
-          "update public.pedidos set estado_cocina='entregado' where " + filtro + " and estado_cocina='en_reparto'",
+          "update public.pedidos set estado_cocina='entregado' where reparto_token_hash=$1 and reparto_expira>now() and estado_cocina='en_reparto'",
           [hash],
         );
       }
       const { rows } = await pool.query(
-        'select id_pedido as codigo, direccion, estado_cocina as estado from public.pedidos where ' + filtro,
+        "select id_pedido as codigo, direccion, estado_cocina as estado from public.pedidos where reparto_token_hash=$1 and reparto_expira>now() and estado_cocina in ('en_reparto','entregado')",
         [hash],
       );
       if (!rows.length) { responder(res, { error: 'Este enlace ha caducado o ya no está disponible.' }, 404); return; }
@@ -266,7 +271,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         ? { pedidos, pushPublicKey: String(entorno().VAPID_PUBLIC_KEY ?? '').trim() || null }
         : { pedidos, pushPublicKey: String(entorno().VAPID_PUBLIC_KEY ?? '').trim() || null });
     } catch (error) {
-      g.console?.error?.('[admin] no se pudieron cargar los pedidos de cocina:', error);
+      g.console?.error?.('[admin] no se pudieron cargar los pedidos de cocina:');
       responder(res, { error: 'No se pudieron cargar los pedidos de cocina' }, 502);
     }
     return;
@@ -350,7 +355,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
           responder(res, { ok: true, activo: false });
         }
       } catch (error) {
-        g.console?.error?.('[admin] no se pudo guardar la suscripción push de cocina:', error);
+        g.console?.error?.('[admin] no se pudo guardar la suscripción push de cocina:');
         responder(res, { error: 'No se pudo guardar la configuración de avisos' }, 502);
       }
       return;
@@ -448,7 +453,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         }
         responder(res, { ok: true, id, estadoCocina: siguiente, ...(permiso ? { permisoReparto: permiso } : {}) });
       } catch (error) {
-        g.console?.error?.('[admin] no se pudo actualizar el estado de cocina:', error);
+        g.console?.error?.('[admin] no se pudo actualizar el estado de cocina:');
         responder(res, { error: 'No se pudo actualizar el pedido' }, 502);
       }
       return;
@@ -483,7 +488,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         from public.solicitudes_reserva order by fecha_creacion desc nulls last, id desc limit 250`);
       responder(res, { reservas: resultado.rows ?? [] });
     } catch (error) {
-      g.console?.error?.('[admin] no se pudieron cargar las reservas:', error);
+      g.console?.error?.('[admin] no se pudieron cargar las reservas:');
       responder(res, { error: 'No se pudieron cargar las solicitudes de reserva' }, 502);
     }
     return;
@@ -515,7 +520,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         limit 250`);
       responder(res, { solicitudes: resultado.rows ?? [] });
     } catch (error) {
-      g.console?.error?.('[admin] no se pudieron cargar las celebraciones:', error);
+      g.console?.error?.('[admin] no se pudieron cargar las celebraciones:');
       responder(res, { error: 'No se pudieron cargar las solicitudes de celebración' }, 502);
     }
     return;
@@ -552,10 +557,10 @@ export default async function handler(req: Req, res: Res): Promise<void> {
     const accion = String(body.accion ?? '').toLowerCase();
 
     if (accion === 'actualizar_reserva') {
-      const id = Number(body.id);
-      const estado = String(body.estado ?? '');
+      const id = typeof body.id === 'number' || (typeof body.id === 'string' && /^[1-9]\d*$/.test(body.id)) ? Number(body.id) : NaN;
+      const estado = typeof body.estado === 'string' ? body.estado : '';
       const estadosPermitidos = ['pendiente', 'confirmada', 'rechazada'];
-      if (!Number.isInteger(id) || id < 1 || !estadosPermitidos.includes(estado)) {
+      if (!Number.isSafeInteger(id) || id < 1 || !estadosPermitidos.includes(estado)) {
         responder(res, { error: 'La reserva o el estado no son válidos' }, 400);
         return;
       }
@@ -568,7 +573,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         if (!r.rows?.length) { responder(res, { error: 'No se encontró esa reserva' }, 404); return; }
         responder(res, { ok: true, solicitud: r.rows[0] });
       } catch (error) {
-        g.console?.error?.('[admin] no se pudo actualizar la reserva:', error);
+        g.console?.error?.('[admin] no se pudo actualizar la reserva:');
         responder(res, { error: 'No se pudo actualizar el estado de la reserva' }, 502);
       }
       return;
@@ -597,7 +602,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         }
         responder(res, { ok: true, solicitud: r.rows[0] });
       } catch (error) {
-        g.console?.error?.('[admin] no se pudo actualizar la celebración:', error);
+        g.console?.error?.('[admin] no se pudo actualizar la celebración:');
         responder(res, { error: 'No se pudo actualizar el estado de la solicitud' }, 502);
       }
       return;
@@ -623,7 +628,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         }
         responder(res, { ok: true, borrado: id });
       } catch (error) {
-        g.console?.error?.('[admin] no se pudo borrar el producto:', error);
+        g.console?.error?.('[admin] no se pudo borrar el producto:');
         responder(res, { error: 'No se pudo borrar el producto de Neon' }, 502);
       }
       return;
@@ -688,7 +693,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         );
         responder(res, { ok: true, creado: true, producto: r?.rows?.[0] ?? null });
       } catch (error) {
-        g.console?.error?.('[admin] no se pudo guardar el producto:', error);
+        g.console?.error?.('[admin] no se pudo guardar el producto:');
         responder(res, { error: 'No se pudo guardar el producto en Neon' }, 502);
       }
       return;
@@ -724,7 +729,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       if (!r.ok) throw new Error('Supabase respondió ' + r.status);
       origen = await r.json();
     } catch (error) {
-      g.console?.error?.('[admin] no se pudo leer la carta de Supabase:', error);
+      g.console?.error?.('[admin] no se pudo leer la carta de Supabase:');
       responder(res, { error: 'No se pudo leer la carta de origen' }, 502);
       return;
     }
@@ -775,7 +780,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         }
       }
     } catch (error) {
-      g.console?.error?.('[admin] error importando la carta:', error);
+      g.console?.error?.('[admin] error importando la carta:');
       responder(res, { error: 'No se pudo escribir la carta en Neon' }, 502);
       return;
     }

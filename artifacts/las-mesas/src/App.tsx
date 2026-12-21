@@ -1,3 +1,4 @@
+import { instanteCanario, existeHoraCanaria, hoyCanarias } from '../api/_hora-canaria';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
 import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, ShoppingCart, Star, Sun, X } from 'lucide-react';
@@ -40,24 +41,18 @@ const instagramUrl = 'https://www.instagram.com/lasmesascafebar/';
 const facebookUrl = ''; // Añadir aquí el perfil oficial cuando esté disponible.
 const DIAS_SEMANA = ['contacto.dia.lunes', 'contacto.dia.martes', 'contacto.dia.miercoles', 'contacto.dia.jueves', 'contacto.dia.viernes', 'contacto.dia.sabado', 'contacto.dia.domingo'];
 
-function formatLocalDate(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
 function timesForDate(date: string, horario: ConfiguracionHorario) {
   if (!date) return [];
   const festivo = horario.festivos.find((item) => item.fecha === date);
   if (festivo?.cerrado) return [];
-  const dia = (new Date(`${date}T12:00:00`).getDay() + 6) % 7;
+  const dia = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
   const tramos = festivo ? festivo.tramos : horario.semanal[dia] ?? [];
   return tramos.flatMap(({ inicio, fin }) => {
     const minutosInicio = Number(inicio.slice(0, 2)) * 60 + Number(inicio.slice(3, 5));
     const minutosFin = Number(fin.slice(0, 2)) * 60 + Number(fin.slice(3, 5));
     const horas: string[] = [];
     for (let minuto = minutosInicio; minuto < minutosFin; minuto += 30) horas.push(`${String(Math.floor(minuto / 60)).padStart(2, '0')}:${String(minuto % 60).padStart(2, '0')}`);
-    return horas;
+    return horas.filter(hora => existeHoraCanaria(date, hora));
   });
 }
 
@@ -315,8 +310,8 @@ function App() {
       );
     }
   }, [productos]);
-  const reservationTimes = timesForDate(reservationDate, configuracionHorario);
-  const minDate = formatLocalDate(new Date());
+  const reservationTimes = useMemo(() => timesForDate(reservationDate, configuracionHorario), [reservationDate, configuracionHorario]);
+  const minDate = hoyCanarias();
 
   useEffect(() => {
     const onScroll = () => setCompactHeader(window.scrollY > 36);
@@ -789,6 +784,7 @@ function App() {
               <label>{t('form.contacto')}<input name="contact" required autoComplete="on" pattern="(?:[^@ ]+@[^@ ]+\\.[^@ ]+|\\+?[0-9][0-9 .()\\-]{7,})" title="Introduce un teléfono válido o un correo electrónico." placeholder={t('form.nombre.ph')} data-testid="input-reservation-contact" /></label>
               <label>{t('form.fechaReserva')}<input type="date" name="date" min={minDate} required value={reservationDate} onChange={(event) => { setReservationDate(event.target.value); setReservationTime(''); }} data-testid="input-reservation-date" /></label>
               <label>{t('form.hora')}<select name="time" required value={reservationTime} onChange={(event) => setReservationTime(event.target.value)} disabled={!reservationDate || !reservationTimes.length} data-testid="select-reservation-time"><option value="" disabled>{!reservationDate ? 'Elige primero una fecha' : reservationTimes.length ? 'Elige una hora' : t('form.horaNoDisponible')}</option>{reservationTimes.map((time) => <option key={time}>{time}</option>)}</select></label>
+              {reservationTime && <small role="status">{instanteCanario(reservationDate, reservationTime)?.avisoHorario}</small>}
               <label>{t('form.personas')}<input type="number" min="1" max="20" name="people" required placeholder="Ej. 4" data-testid="input-reservation-people" /></label>
               <label className="full-field">{t('form.comentarios')} <span className="optional">{t('form.opcional')}</span><textarea name="comments" rows={2} placeholder={t('form.comentarios.ph')} data-testid="input-reservation-comments" /></label>
             </div>

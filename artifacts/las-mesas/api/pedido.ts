@@ -1,3 +1,4 @@
+import { proteger, entrada } from './_entrada.js';
 import { confirmar, conexion, entregar, entornoValido } from './_pagos.js';
 // Consulta una sesión de Stripe para confirmar que el pago se completó.
 // Se usa en la página de retorno para mostrar la confirmación del pedido.
@@ -53,6 +54,11 @@ function param(req: Req, nombre: string): string {
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'pedido',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'GET POST')) return;
   if (req?.method && req.method !== 'GET' && req.method !== 'POST') {
     responder(res, { error: 'Método no permitido' }, 405);
     return;
@@ -67,7 +73,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
   // El session_id puede venir en la query (GET) o en el cuerpo (POST).
   let sessionId = param(req, 'session_id');
   if (!sessionId && req?.method === 'POST' && req.body && typeof req.body === 'object') {
-    sessionId = String((req.body as Record<string, unknown>).session_id ?? '');
+    const valor = (req.body as Record<string, unknown>).session_id;
+    sessionId = typeof valor === 'string' ? valor : '';
   }
 
   if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId) || !entornoValido(sessionId.startsWith('cs_live_'))) {
@@ -85,7 +92,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
     const datos: any = await respuesta.json();
     if (!respuesta.ok) {
-      responder(res, { error: datos?.error?.message ?? 'Sesión no encontrada' }, 404);
+      responder(res, { error: 'Sesión no encontrada' }, 404);
       return;
     }
 

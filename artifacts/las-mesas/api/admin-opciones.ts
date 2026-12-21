@@ -1,3 +1,4 @@
+import { proteger, entrada } from './_entrada.js';
 import { administrar } from './_servicios.js';
 import { guardarPremiosRuleta, leerPremiosRuleta, validarIdsRuleta } from './_ruleta-configuracion.js';
 // CRUD de grupos de opciones y sus opciones (panel de administración).
@@ -54,7 +55,7 @@ async function poolDeNeon(): Promise<any | null> {
     });
     return poolNeon;
   } catch (error) {
-    g.console?.error?.('[admin-opciones] pg:', error);
+    g.console?.error?.('[admin-opciones] pg:');
     return null;
   }
 }
@@ -138,6 +139,11 @@ async function listarGrupos(): Promise<any[]> {
 }
 
 export default async function handler(req: Req, res: Res): Promise<void> {
+  await proteger(req,res,'admin-opciones',()=>atender(req,res));
+}
+
+async function atender(req: Req, res: Res): Promise<void> {
+  if (!entrada(req, res, 'GET POST')) return;
   if (String(req?.method ?? 'GET').toUpperCase() !== 'GET' && !origenDelMismoSitio(req)) {
     responder(res, { error: 'Origen no autorizado.' }, 403);
     return;
@@ -173,7 +179,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
       }
       return responder(res, { ids });
     } catch (error) {
-      g.console?.error?.('[admin-opciones] ruleta:', error);
+      g.console?.error?.('[admin-opciones] ruleta:');
       return responder(res, { error: 'No se pudo acceder a los premios. Inténtalo otra vez.' }, 503);
     }
   }
@@ -195,8 +201,8 @@ export default async function handler(req: Req, res: Res): Promise<void> {
         if (!pool) throw new Error('No hay conexión con la base de datos.');
         responder(res, { horario: await leerHorario(pool) });
       } catch (error) {
-        g.console?.error?.('[admin-opciones] horario:', error);
-        responder(res, { error: (error as Error)?.message ?? 'No se pudo cargar el horario.' }, 503);
+        g.console?.error?.('[admin-opciones] horario:');
+        responder(res, { error: 'No se pudo cargar el horario.' }, 503);
       }
       return;
     }
@@ -335,7 +341,7 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 
     responder(res, { error: 'Acción no reconocida' }, 400);
   } catch (error) {
-    g.console?.error?.('[admin-opciones] error:', error);
-    responder(res, { error: (error as Error)?.message ?? 'Error' }, 500);
+    g.console?.error?.('[admin-opciones] error:');
+    responder(res, { error: 'Error' }, 500);
   }
 }
