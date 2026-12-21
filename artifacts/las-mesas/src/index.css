@@ -3203,3 +3203,19 @@ html.dark .lm-admin-workspace .admin-switch-off { color:#ff9c91; }
 .lm-servicio button {padding:12px 17px;border-radius:14px;background:#365338;color:white;font-weight:700;min-height:46px;cursor:pointer}
 .lm-servicio button:disabled {opacity:.55}
 .lm-aviso-local {max-width:460px;margin:18vh auto;padding:32px}
+
+/* Texto de la portada: conservar la paleta dorada sin perder contraste. */
+html:not(.dark) #carta .eyebrow,
+html:not(.dark) #conocenos .home-about-copy .eyebrow,
+html:not(.dark) .home-visit-heading .eyebrow,
+html:not(.dark) .home-visit-card .eyebrow,
+html:not(.dark) #carta .allergen-note b { color: #775417; }
+html:not(.dark) #carta .dish-count,
+html:not(.dark) #carta .allergen-note { color: #5e5b62; }
+html:not(.dark) #carta .product-card-price { color: #775417 !important; }
+html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"],
+html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"]:hover,
+html:not(.dark) #carta .menu-heading a[data-testid="link-download-menu"]:focus-visible { color: #231b0b; }
+html:not(.dark) .cookie-consent-eyebrow { color: #775417; }
+html .cookie-button-primary, html.dark .cookie-button-primary { color: #fff; background-color: #526439; border-color: #526439; }
+html .cookie-button-primary:hover, html.dark .cookie-button-primary:hover { background-color: #45572e; }
