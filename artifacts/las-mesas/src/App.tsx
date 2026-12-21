@@ -1,6 +1,5 @@
-import Repartidor from './admin/Repartidor';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, Redirect, Route, Switch, useLocation, useSearch } from 'wouter';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
 import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, ShoppingCart, Star, Sun, X } from 'lucide-react';
 import './index.css';
 import Bienvenida from '@/Bienvenida';
@@ -11,17 +10,6 @@ import CartSidebar from '@/CartSidebar';
 import RuletaPremio from '@/RuletaPremio';
 import ProductCard from '@/ProductCard';
 import { CLAVES_DIAS, HORARIO_PREDETERMINADO, fechaCanarias, horarioDeHoy, normalizarHorario, obtenerEstadoHorario, textoTramos, type ConfiguracionHorario } from '@/horarios';
-import Inventario from '@/admin/Inventario';
-import CelebracionesAdmin from '@/admin/CelebracionesAdmin';
-import ReservasAdmin from '@/admin/ReservasAdmin';
-import GestionOpciones from '@/admin/GestionOpciones';
-import Cocina from '@/admin/Cocina';
-import JornadaDiaria from '@/admin/JornadaDiaria';
-import HistorialFacturas from '@/admin/HistorialFacturas';
-import Camarero, { ComandasPanel } from '@/admin/Camarero';
-import Barra from '@/admin/Barra';
-import Login from '@/admin/Login';
-import PanelAcceso from '@/admin/PanelAcceso';
 import CondicionesVenta from '@/CondicionesVenta';
 import PoliticaCookies from '@/PoliticaCookies';
 import AvisoPrivacidad from '@/AvisoPrivacidad';
@@ -35,6 +23,8 @@ import {
   type Category,
   type Product,
 } from '@/products';
+
+const Paneles = lazy(() => import('./admin/Paneles'));
 
 const address = 'Pintor Antonio Padrón, 59, Las Mesas Bajas, Las Palmas de Gran Canaria';
 const mapsUrl = 'https://www.google.com/maps/place/C.+Pintor+Antonio+Padr%C3%B3n,+59,+35018+Las+Mesas,+Las+Palmas/@28.0991469,-15.4976894,17z/data=!3m1!4b1!4m6!3m5!1s0xc4094784d2465e5:0x2e61ab7822fd4801!8m2!3d28.0991469!4d-15.4976894!16s%2Fg%2F11bw44jbyw?entry=ttu&g_ep=EgoyMDI2MTEwNC4wIKXMDSoASAFQAw%3D%3D';
@@ -195,14 +185,8 @@ function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [esInicio]);
   const mostrarCarritoFlotante = esInicio || rutaActual === '/carta';
-  const esRutaLogin = rutaActual === '/login';
-  const esRutaVinculacion = rutaActual === '/admin/vincular';
-  const esRutaOpciones = rutaActual === '/admin/opciones';
-  const esRutaCelebracionesAdmin = rutaActual === '/admin/celebraciones';
-  const esRutaReservasAdmin = rutaActual === '/admin/reservas';
-  const esRutaCocina = rutaActual === '/admin/cocina';
-  const esRutaBarra = rutaActual === '/admin/barra';
-  const esRutaAdmin = rutaActual.startsWith('/admin');
+  const esPanel = rutaActual.startsWith('/admin') || rutaActual === '/camarero' || rutaActual === '/login';
+  const cartaActiva = rutaActual === '/carta' || cartOpen || Boolean(mesaActual);
   useEffect(() => { window.lasMesasPwa?.sync(); }, [rutaActual]);
   const [productosVisibles, setProductosVisibles] = useState(12);
   const { cart, addToCart, clearCart } = useCart();
@@ -232,7 +216,7 @@ function App() {
   useEffect(() => { setProductosVisibles(12); }, [activeSlug, busquedaCarta]);
 
   useEffect(() => {
-    if (location.startsWith('/admin') || location === '/camarero' || location === '/login') return;
+    if (esPanel) return;
     let vigente = true;
     let enCurso = false;
     let revision: string | null = null;
@@ -282,7 +266,7 @@ function App() {
     const alVolver = () => { if (!document.hidden) void comprobar(true); };
     void comprobar(true);
     const pararEscucha = alCambiarMenu(alVolver);
-    const reloj = window.setInterval(() => void comprobar(), 1500);
+    const reloj = window.setInterval(() => void comprobar(), cartaActiva ? 1500 : 30000);
     document.addEventListener('visibilitychange', alVolver);
     window.addEventListener('focus', alVolver);
     window.addEventListener('online', alVolver);
@@ -295,7 +279,7 @@ function App() {
       window.removeEventListener('focus', alVolver);
       window.removeEventListener('online', alVolver);
     };
-  }, [location.startsWith('/admin') || location === '/camarero' || location === '/login']);
+  }, [esPanel, cartaActiva]);
 
   // Categorias derivadas del catalogo de productos.
   useEffect(() => {
@@ -468,26 +452,11 @@ function App() {
     kind === 'reserva' ? setReservationStatus(message) : setEventStatus(message);
   }
 
-  if (esRutaLogin) return <Login />;
-  if (esRutaVinculacion) {
-    const panel = new URLSearchParams(window.location.search).get('panel');
-    if (panel === 'camarero') return <Redirect to="/camarero" replace />;
-    const destino = panel === 'barra' ? '/admin/barra' : '/admin/cocina';
-    return <Login destino={destino} />;
-  }
-  if (rutaActual === '/camarero') return <Camarero />;
-  if (rutaActual === '/admin/facturas') return <PanelAcceso panel="admin"><HistorialFacturas /></PanelAcceso>;
-  if (rutaActual === '/admin/jornada') return <PanelAcceso panel="admin"><JornadaDiaria /></PanelAcceso>;
-  if (rutaActual === '/admin/comandas') return <PanelAcceso panel="admin"><ComandasPanel panel="admin" independiente /></PanelAcceso>;
-  if (rutaActual === '/admin/cocina-gestion') return <PanelAcceso panel="admin"><Cocina gestion /></PanelAcceso>;
-  if (esRutaCocina) return <PanelAcceso panel="cocina"><Cocina /></PanelAcceso>;
-  if (rutaActual === '/admin/repartidor') return <Repartidor />;
-  if (esRutaBarra) return <PanelAcceso panel="barra"><Barra /></PanelAcceso>;
-  if (esRutaCelebracionesAdmin) return <PanelAcceso panel="admin"><CelebracionesAdmin /></PanelAcceso>;
-  if (esRutaReservasAdmin) return <PanelAcceso panel="admin"><ReservasAdmin /></PanelAcceso>;
-  if (esRutaOpciones) return <PanelAcceso panel="admin"><GestionOpciones /></PanelAcceso>;
-  if (esRutaAdmin) return <PanelAcceso panel="admin"><Inventario /></PanelAcceso>;
-
+  if (esPanel) return (
+    <Suspense fallback={<p role="status">Cargando panel…</p>}>
+      <Paneles rutaActual={rutaActual} />
+    </Suspense>
+  );
 
   // ===== Portada: pedidos, reservas y la información del local =====
   const agregarDesdeCarta: NonNullable<React.ComponentProps<typeof ProductCard>['onAddToCart']> = (product) => {
@@ -611,7 +580,8 @@ function App() {
         </div>
       </div>
       <div className="home-hero-scene" aria-hidden="true">
-        <img className="home-hero-scene-image" src="/assets/hero-pizza-oven-optimized.jpg" alt="" fetchPriority="high" />
+        <img className="home-hero-scene-image" src="/assets/portada-1120.webp" width="1120" height="840"
+          srcSet="/assets/portada-640.webp 640w, /assets/portada-1120.webp 1120w" sizes="(max-width: 800px) 100vw, 79vw" alt="" fetchPriority="high" />
       </div>
     </section>
     {paginaCarta}
@@ -883,7 +853,7 @@ function App() {
       <div className="site-topbar">
       <header className={compactHeader ? 'site-header compact' : 'site-header'}>
         <a href="/" className="brand" aria-label="Pizzeria Las Mesas, inicio" onClick={() => setMobileOpen(false)}>
-          <img className="brand-seal" src="/images/logo.png" alt="" width="48" height="48" />
+          <img className="brand-seal" src="/images/marca-200.webp" alt="" width="48" height="48" />
           <span className="brand-wordmark">
             <strong>Las Mesas</strong>
             <small>Pizzería · Café Bar</small>
@@ -917,7 +887,7 @@ function App() {
 
         {!esInicio && <nav id="menu-principal" ref={menuRef} className={mobileOpen ? 'main-nav open' : 'main-nav'} aria-label="Navegación principal">
           <div className="nav-cabecera-movil">
-            <img className="logo-3d" src="/images/logo.png" alt="" />
+            <img className="logo-3d" src="/images/marca-200.webp" alt="" />
             <strong>Pizzeria Las Mesas</strong>
             <button type="button" className="nav-cerrar" aria-label="Cerrar menú" onClick={() => setMobileOpen(false)}>×</button>
           </div>
