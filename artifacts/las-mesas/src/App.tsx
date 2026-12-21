@@ -6,15 +6,10 @@ import Bienvenida from '@/Bienvenida';
 import { useCart } from '@/CartContext';
 import { useTheme } from '@/ThemeContext';
 import { useI18n, type Idioma } from '@/I18nContext';
-import CartSidebar from '@/CartSidebar';
-import RuletaPremio from '@/RuletaPremio';
 import ProductCard from '@/ProductCard';
 import { CLAVES_DIAS, HORARIO_PREDETERMINADO, fechaCanarias, horarioDeHoy, normalizarHorario, obtenerEstadoHorario, textoTramos, type ConfiguracionHorario } from '@/horarios';
-import CondicionesVenta from '@/CondicionesVenta';
-import PoliticaCookies from '@/PoliticaCookies';
-import AvisoPrivacidad from '@/AvisoPrivacidad';
-import DeclaracionAccesibilidad from '@/DeclaracionAccesibilidad';
 import AvisoCookies from '@/AvisoCookies';
+import { EVENTO_CONSENTIMIENTO, leerConsentimiento } from '@/privacidad-consentimiento';
 import {
   alCambiarMenu,
   CATEGORIES,
@@ -25,6 +20,12 @@ import {
 } from '@/products';
 
 const Paneles = lazy(() => import('./admin/Paneles'));
+const CartSidebar = lazy(() => import('@/CartSidebar'));
+const RuletaPremio = lazy(() => import('@/RuletaPremio'));
+const CondicionesVenta = lazy(() => import('@/CondicionesVenta'));
+const PoliticaCookies = lazy(() => import('@/PoliticaCookies'));
+const AvisoPrivacidad = lazy(() => import('@/AvisoPrivacidad'));
+const DeclaracionAccesibilidad = lazy(() => import('@/DeclaracionAccesibilidad'));
 
 const address = 'Pintor Antonio Padrón, 59, Las Mesas Bajas, Las Palmas de Gran Canaria';
 const mapsUrl = 'https://www.google.com/maps/place/C.+Pintor+Antonio+Padr%C3%B3n,+59,+35018+Las+Mesas,+Las+Palmas/@28.0991469,-15.4976894,17z/data=!3m1!4b1!4m6!3m5!1s0xc4094784d2465e5:0x2e61ab7822fd4801!8m2!3d28.0991469!4d-15.4976894!16s%2Fg%2F11bw44jbyw?entry=ttu&g_ep=EgoyMDI2MTEwNC4wIKXMDSoASAFQAw%3D%3D';
@@ -141,6 +142,15 @@ function App() {
   const [reservationDate, setReservationDate] = useState('');
   const [reservationTime, setReservationTime] = useState('');
   const [cartOpen, setCartOpen] = useState(false);
+  const [carritoMontado, setCarritoMontado] = useState(false);
+  useEffect(() => { if (cartOpen) setCarritoMontado(true); }, [cartOpen]);
+  const [cargarRuleta, setCargarRuleta] = useState(false);
+  useEffect(() => {
+    const actualizar = () => setCargarRuleta(leerConsentimiento()?.ruleta === true);
+    actualizar();
+    window.addEventListener(EVENTO_CONSENTIMIENTO, actualizar);
+    return () => window.removeEventListener(EVENTO_CONSENTIMIENTO, actualizar);
+  }, []);
   const [busquedaCarta, setBusquedaCarta] = useState('');
   const [avisoPedido, setAvisoPedido] = useState<AvisoPedido>(null);
   const [location, navegar] = useLocation();
@@ -929,10 +939,10 @@ function App() {
         <Route path="/local">{paginaLocal}</Route>
         <Route path="/celebraciones">{paginaCelebraciones}</Route>
         <Route path="/reservas">{paginaReservas}</Route>
-        <Route path="/condiciones-de-venta"><CondicionesVenta /></Route>
-        <Route path="/politica-de-cookies"><PoliticaCookies /></Route>
-        <Route path="/privacidad"><AvisoPrivacidad /></Route>
-        <Route path="/accesibilidad"><DeclaracionAccesibilidad /></Route>
+        <Route path="/condiciones-de-venta"><Suspense fallback={<p role="status">Cargando…</p>}><CondicionesVenta /></Suspense></Route>
+        <Route path="/politica-de-cookies"><Suspense fallback={<p role="status">Cargando…</p>}><PoliticaCookies /></Suspense></Route>
+        <Route path="/privacidad"><Suspense fallback={<p role="status">Cargando…</p>}><AvisoPrivacidad /></Suspense></Route>
+        <Route path="/accesibilidad"><Suspense fallback={<p role="status">Cargando…</p>}><DeclaracionAccesibilidad /></Suspense></Route>
         <Route>{paginaInicio}</Route>
       </Switch>
       </main>
@@ -957,9 +967,11 @@ function App() {
           {cartCount > 0 && <span aria-hidden="true">{cartCount}</span>}
         </button>
       )}
-      <CartSidebar catalogo={cartaConfirmada ? productos : null} open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
-        tipoEntrega={tipoEntrega} />
-      <RuletaPremio revisionCarta={revisionVista} onAbrirCarrito={() => setCartOpen(true)} />
+      {(cartOpen || carritoMontado) && <Suspense fallback={cartOpen ? <p className="cart-floating" role="status" aria-live="polite">Cargando carrito…</p> : null}>
+        <CartSidebar catalogo={cartaConfirmada ? productos : null} open={cartOpen} onClose={() => setCartOpen(false)} mesaUrl={mesaActual}
+          tipoEntrega={tipoEntrega} />
+      </Suspense>}
+      {cargarRuleta && <Suspense fallback={null}><RuletaPremio revisionCarta={revisionVista} onAbrirCarrito={() => setCartOpen(true)} /></Suspense>}
       </>}
       <AvisoCookies />
     </>
