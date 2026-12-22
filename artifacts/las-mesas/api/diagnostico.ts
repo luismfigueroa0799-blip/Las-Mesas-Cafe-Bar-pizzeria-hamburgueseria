@@ -2,6 +2,7 @@ import { conexionTLS } from './_neon-tls.js';
 import { rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
 import { instanteCanario } from './_hora-canaria.js';
 import { proteger, entrada } from './_entrada.js';
+import { informeCsp } from './_csp.js';
 // Diagnostico: comprueba desde el servidor de Vercel que se puede:
 //   1. Resolver y conectar con el webhook de n8n.
 //   2. Leer y escribir en Supabase.
@@ -300,6 +301,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 }
 
 async function atender(req: Req, res: Res): Promise<void> {
+  if (req.query?.vista==='csp' && Object.keys(req.query).length===1) {
+    return informeCsp(req,res);
+  }
   if (!entrada(req, res, 'GET POST')) return;
   if (rolDeUsuario(await usuarioDeSolicitud(req,res))!=='admin') {
     res.status(403).json({error:'Acceso restringido.'});
