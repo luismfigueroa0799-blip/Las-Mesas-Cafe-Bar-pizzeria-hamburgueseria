@@ -56,5 +56,6 @@ test('Límites de informes y aislamiento del diagnóstico de administrador',asyn
   assert.equal((await enviar({},{method:'GET'})).code,405);
   assert.equal((await enviar({},{headers:{'sec-fetch-site':'cross-site'}})).code,403);
   assert.equal((await enviar({},{method:'GET',query:{vista:'runtime'}})).code,403);
+  assert.equal((await enviar({},{query:{vista:'csp',extra:'preview'}})).code,204);
   assert.equal((await enviar({},{query:{vista:'csp',__endpoint:'debug-pedido'}})).code,403);
 });

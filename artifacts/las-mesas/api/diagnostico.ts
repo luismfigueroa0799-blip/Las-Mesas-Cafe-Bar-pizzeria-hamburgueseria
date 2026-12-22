@@ -301,7 +301,9 @@ export default async function handler(req: Req, res: Res): Promise<void> {
 }
 
 async function atender(req: Req, res: Res): Promise<void> {
-  if (req.query?.vista==='csp' && Object.keys(req.query).length===1) {
+  // El proveedor puede añadir parámetros al enlace de vista previa.
+  // Esta ruta solo recibe informes y nunca despacha acciones administrativas.
+  if (req.query?.vista==='csp' && req.query.__endpoint===undefined) {
     return informeCsp(req,res);
   }
   if (!entrada(req, res, 'GET POST')) return;
