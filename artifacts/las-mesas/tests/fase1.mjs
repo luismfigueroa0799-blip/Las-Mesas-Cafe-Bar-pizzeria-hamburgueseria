@@ -25,7 +25,7 @@ globalThis.FakePool = class {
 };
 registerHooks({resolve(name,ctx,next){
   if(name==='pg') return {shortCircuit:true,url:'data:text/javascript,export const Pool=globalThis.FakePool'};
-  if(/^\.\/_(admin-auth|staff-devices|entrada|limites)\.js$/.test(name))
+  if(/^\.\/_(admin-auth|staff-devices|entrada|limites|neon-tls)\.js$/.test(name))
     return {shortCircuit:true,url:new URL(name.replace(/\.js$/,'.ts'),ctx.parentURL).href};
   return next(name,ctx);
 }});

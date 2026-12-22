@@ -1,3 +1,4 @@
+import { conexionTLS } from './_neon-tls.js';
 import { proteger, entrada } from './_entrada.js';
 import { vincular, entornoValido } from './_pagos.js';
 import { rechazo } from './_servicios.js';
@@ -77,7 +78,7 @@ async function poolDeMesa() {
     const connection = String(env.DATABASE_URL ?? env.NEON_DATABASE_URL ?? '').trim();
     if (connection && !poolHorario) {
       const pg: any = await import('pg'); const Pool = pg?.default?.Pool ?? pg?.Pool;
-      if (Pool) poolHorario = new Pool({ connectionString: connection, max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000, ssl: connection.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false } });
+      if (Pool) poolHorario = new Pool({ connectionString: conexionTLS(connection), max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000 });
     }
     return poolHorario;
 }

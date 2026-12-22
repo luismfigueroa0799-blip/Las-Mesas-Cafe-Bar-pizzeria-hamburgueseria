@@ -1,3 +1,4 @@
+import { conexionTLS } from './_neon-tls.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 type Global = Record<string, any>;
@@ -45,8 +46,7 @@ async function base(): Promise<any> {
   const pg: any = await import('pg');
   const Pool = pg?.default?.Pool ?? pg?.Pool;
   if (!Pool) throw new Error('No se pudo abrir la base de datos.');
-  pool = new Pool({ connectionString, max: 2, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000,
-    ssl: connectionString.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false } });
+  pool = new Pool({ connectionString: conexionTLS(connectionString), max: 2, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000 });
   return pool;
 }
 

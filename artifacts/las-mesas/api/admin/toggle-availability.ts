@@ -1,3 +1,4 @@
+import { conexionTLS } from '../_neon-tls.js';
 import { proteger, entrada } from '../_entrada.js';
 // API para cambiar la disponibilidad de un producto.
 //
@@ -70,11 +71,10 @@ async function poolDeNeon(): Promise<any | null> {
     const Pool = pg?.default?.Pool ?? pg?.Pool;
     if (!Pool) return null;
     poolNeon = new Pool({
-      connectionString: url,
+      connectionString: conexionTLS(url),
       max: 2,
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 10000,
-      ssl: url.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false },
     });
     return poolNeon;
   } catch (error) {

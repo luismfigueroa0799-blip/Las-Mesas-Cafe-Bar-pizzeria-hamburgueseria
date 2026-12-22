@@ -1,3 +1,4 @@
+import { conexionTLS } from './_neon-tls.js';
 import { avisar, columnasAvisos, cronAutorizado, reintentar } from './_avisos-reserva.js';
 import { limitar } from './_limites.js';
 import { existeHoraCanaria, hoyCanarias } from './_hora-canaria.js';
@@ -62,11 +63,10 @@ async function poolDeSolicitudes(): Promise<any | null> {
     const Pool = pg?.default?.Pool ?? pg?.Pool;
     if (!Pool) return null;
     poolCelebraciones = new Pool({
-      connectionString: url,
+      connectionString: conexionTLS(url),
       max: 2,
       idleTimeoutMillis: 10000,
       connectionTimeoutMillis: 10000,
-      ssl: url.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false },
     });
     return poolCelebraciones;
   } catch (error) {

@@ -1,3 +1,4 @@
+import { conexionTLS } from './_neon-tls.js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createRequire } from 'node:module';
 const cargar = createRequire(import.meta.url);
@@ -6,7 +7,7 @@ let pool:any;
 export function conexion() {
   const connectionString = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL;
   if (!connectionString) throw Error('Neon sin configurar');
-  return pool ??= new (cargar('pg').Pool)({connectionString,max:3,connectionTimeoutMillis:5000,idleTimeoutMillis:10000});
+  return pool ??= new (cargar('pg').Pool)({connectionString: conexionTLS(connectionString),max:3,connectionTimeoutMillis:5000,idleTimeoutMillis:10000});
 }
 export function firmaValida(raw:Buffer, header:string, secret:string, now=Date.now()) {
   const partes=header.split(',').map(p=>p.trim());

@@ -1,3 +1,4 @@
+import { conexionTLS } from './_neon-tls.js';
 import { rolDeUsuario, usuarioDeSolicitud } from './_admin-auth.js';
 import { instanteCanario } from './_hora-canaria.js';
 import { proteger, entrada } from './_entrada.js';
@@ -411,10 +412,9 @@ async function atender(req: Req, res: Res): Promise<void> {
       const pg: any = await import('pg');
       const Pool = pg?.default?.Pool ?? pg?.Pool;
       const pool = new Pool({
-        connectionString: urlNeon,
+        connectionString: conexionTLS(urlNeon),
         max: 1,
         connectionTimeoutMillis: 10000,
-        ssl: urlNeon.includes('sslmode=disable') ? undefined : { rejectUnauthorized: false },
       });
       const inicio = Date.now();
       try {

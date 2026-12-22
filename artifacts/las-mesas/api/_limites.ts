@@ -1,3 +1,4 @@
+import { conexionTLS } from './_neon-tls.js';
 import {createHmac,randomBytes} from 'node:crypto';
 
 type Grupo = 'reserva'|'login'|'codigo'|'vincular';
@@ -27,7 +28,7 @@ async function almacen(){
   const connectionString=process.env.DATABASE_URL || process.env.NEON_DATABASE_URL;
   if (!connectionString || !process.env.RATE_LIMIT_SECRET || process.env.RATE_LIMIT_SECRET.length<32) return;
   const pg=await import('pg');
-  pool??=new pg.Pool({connectionString,max:2,connectionTimeoutMillis:2500});
+  pool??=new pg.Pool({connectionString: conexionTLS(connectionString),max:2,connectionTimeoutMillis:2500});
   inicializacion??=pool.query(`create table if not exists public.lm_cuotas
     (clave text primary key,tramo bigint not null,total integer not null)`).catch((e:unknown)=>{inicializacion=undefined;throw e;});
   await inicializacion;

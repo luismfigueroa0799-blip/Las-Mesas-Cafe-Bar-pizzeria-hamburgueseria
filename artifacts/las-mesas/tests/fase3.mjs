@@ -4,8 +4,8 @@ import {registerHooks} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {entrada,proteger} from '../api/_entrada.ts';
 import {instanteCanario} from '../api/_hora-canaria.ts';
-import {limitar} from '../api/_limites.ts';
 registerHooks({resolve(s,c,next){return next(s.startsWith('./_')?s.replace(/\.js$/,'.ts'):s,c)}});
+const {limitar}=await import('../api/_limites.ts');
 const {avisar,reintentar,cronAutorizado}=await import('../api/_avisos-reserva.ts');
 Object.assign(process.env,{VERCEL_ENV:'preview',VERCEL:'1',N8N_WEBHOOK_SOLICITUD_RESERVA_URL:'https://demo.invalid/reservas',
   TELEGRAM_ALERT_BOT_TOKEN:'test-only',TELEGRAM_ALERT_CHAT_ID:'pruebas',CRON_SECRET:'solo-para-prueba-0000'});
