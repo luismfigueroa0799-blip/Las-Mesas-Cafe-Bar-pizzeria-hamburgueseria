@@ -1,4 +1,6 @@
 delete process.env.RATE_LIMIT_SECRET;
+delete process.env.TURNSTILE_SECRET_KEY;
+delete process.env.VITE_TURNSTILE_SITE_KEY;
 delete process.env.TELEGRAM_ALERT_BOT_TOKEN;
 process.env.VERCEL_ENV='preview';
 import {test,beforeEach} from 'node:test';
@@ -32,6 +34,45 @@ function res(){return {status(n){this.code=n;return this},setHeader(){},json(b){
 async function send(body,extra={}){
   const r=res();await handler({method:'POST',headers,body,...extra},r);return r;
 }
+test('Antispam: el campo oculto debe quedar vacío en ambos formularios',async()=>{
+  for(const form of [reserva,evento]){
+    assert.equal((await send({...form,sitioWeb:'ejemplo.invalid'})).code,400);
+  }
+  assert.equal(queries+calls,0);
+});
+test('Antispam: control en servidor, fallo de proveedor y validación por acción',async t=>{
+  process.env.TURNSTILE_SECRET_KEY='solo-prueba';
+  t.after(()=>{delete process.env.TURNSTILE_SECRET_KEY;delete process.env.VITE_TURNSTILE_SITE_KEY});
+  assert.equal((await send(reserva)).code,503);
+  process.env.VITE_TURNSTILE_SITE_KEY='publica-demo';
+  for(const token of [null,'','a'.repeat(2049),{}]){
+    assert.equal((await send({...reserva,verificacion:token})).code,403);
+  }
+  assert.equal(calls,0);
+  const solicitud={...reserva,verificacion:'token-ficticio',sitioWeb:''};
+  const valido={success:true,hostname:'www.lasmesasbarcafet.com',action:'reserva'};
+  for(const respuesta of [{success:false},{...valido,hostname:'otro.invalid'},{...valido,action:'celebracion'}]){
+    result=respuesta;
+    assert.equal((await send(solicitud)).code,403);
+  }
+  status=0;
+  assert.equal((await send(solicitud)).code,503);
+  assert.equal(queries,0);
+  status=200;
+  result={...valido,ok:true,alertaEnviada:true};
+  assert.equal((await send(solicitud)).code,201);
+  assert.equal(inserts.length,1);
+  assert.doesNotMatch(JSON.stringify(inserts),/token-ficticio|solo-prueba/);
+  result={...result,action:'celebracion'};
+  assert.equal((await send({...evento,contacto:'evento@example.invalid',verificacion:'otra'})).code,200);
+});
+test('Antispam: cuatro envíos compartidos entre formularios y prefijos españoles',async()=>{
+  const contactos=['611222333','+34 611222333','0034 611222333','611 222 333'];
+  for(const [i,contacto] of contactos.entries())assert.equal((await send({...(i%2?evento:reserva),contacto})).code,i%2?200:201);
+  const quinto=await send({...reserva,contacto:'+34611222333'});
+  assert.equal(quinto.code,429);
+  assert.equal(calls,4);
+});
 test('S1 contrato de reserva antes de Neon o n8n',async()=>{
   for(const patch of [{tipoSolicitud:'otro'},{nombre:[]},{nombre:'a'.repeat(121)},{contacto:42},{contacto:'no'},{fecha:'2099-02-29'},{fecha:'2000-01-01'},{hora:'25:00'},{hora:'18:00:00'},{numeroPersonas:'2'},{numeroPersonas:0},{numeroPersonas:21},{numeroPersonas:1.5},{comentarios:{}},{comentarios:'a'.repeat(1001)},{extra:true}])
     assert.equal((await send({...reserva,contacto:'d'+(++secuencia)+'@example.invalid',...patch})).code,400);

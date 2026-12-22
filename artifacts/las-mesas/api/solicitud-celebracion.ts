@@ -1,6 +1,7 @@
 import { conexionTLS } from './_neon-tls.js';
 import { avisar, columnasAvisos, cronAutorizado, reintentar } from './_avisos-reserva.js';
 import { limitar } from './_limites.js';
+import { verificarFormulario } from './_antispam.js';
 import { existeHoraCanaria, hoyCanarias } from './_hora-canaria.js';
 import { proteger, entrada, camposSolicitud } from './_entrada.js';
 import { randomBytes } from 'node:crypto';
@@ -217,13 +218,20 @@ async function atender(req: Req, res: Res): Promise<void> {
     return;
   }
 
-  const body = leerCuerpo(req);
-  if (!camposSolicitud(body)) {
+  const {sitioWeb='', verificacion, ...body} = leerCuerpo(req);
+  if (sitioWeb!=='' || !camposSolicitud(body)) {
     responder(res, { error: 'Revisa los campos y la longitud de los datos enviados.' }, 400);
     return;
   }
 
-  if (!await limitar(req,res,'reserva',body.contacto)) return;
+  const ahora=Date.now();
+  if (!await limitar(req,res,'reserva',null,ahora,undefined,'red')) return;
+  const control=await verificarFormulario(verificacion,body.tipoSolicitud==='reserva'?'reserva':'celebracion');
+  if (control!==200) {
+    responder(res,{error:control===403?'Repite la verificación y vuelve a enviar el formulario.':'Verificación no disponible. Inténtalo más tarde o llama al local.'},control);
+    return;
+  }
+  if (!await limitar(req,res,'reserva',body.contacto,Date.now(),undefined,'persona')) return;
   if (body.tipoSolicitud === 'reserva') {
     await registrarReserva(body, res);
     return;

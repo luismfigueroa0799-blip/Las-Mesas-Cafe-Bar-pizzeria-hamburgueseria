@@ -4,6 +4,7 @@ import { Link, Route, Switch, useLocation, useSearch } from 'wouter';
 import { ArrowDown, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Globe, MapPin, Menu as MenuIcon, Moon, Phone, Search, ShoppingBag, ShoppingCart, Star, Sun, X } from 'lucide-react';
 import './index.css';
 import Bienvenida from '@/Bienvenida';
+import { ControlSolicitud, datosControl, faltaControl } from './ControlSolicitud';
 import { useCart } from '@/CartContext';
 import { useTheme } from '@/ThemeContext';
 import { useI18n, type Idioma } from '@/I18nContext';
@@ -115,6 +116,8 @@ function App() {
   const [eventStatus, setEventStatus] = useState('');
   const [enviandoCelebracion, setEnviandoCelebracion] = useState(false);
   const [enviandoReserva, setEnviandoReserva] = useState(false);
+  const [intentoReserva,nuevaReserva]=useState(0);
+  const [intentoEvento,nuevoEvento]=useState(0);
   const [compactHeader, setCompactHeader] = useState(false);
   // Menú móvil: Escape, clic fuera y bloqueo de scroll del fondo.
   const menuRef = useRef<HTMLDivElement>(null);
@@ -374,8 +377,10 @@ function App() {
   async function enviarCelebracion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formulario = event.currentTarget;
+    if (!formulario.reportValidity() || enviandoCelebracion) return;
     const data = new FormData(formulario);
 
+    if (faltaControl(data)) return setEventStatus('Completa la verificación antes de enviar.');
     setEnviandoCelebracion(true);
     setEventStatus('');
 
@@ -384,6 +389,7 @@ function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...datosControl(data),
           nombre: String(data.get('eventName') ?? ''),
           contacto: String(data.get('eventContact') ?? ''),
           tipoEvento: String(data.get('type') ?? ''),
@@ -416,6 +422,7 @@ function App() {
           '+34 928 896 097.',
       );
     } finally {
+      nuevoEvento(n=>n+1);
       setEnviandoCelebracion(false);
     }
   }
@@ -425,6 +432,7 @@ function App() {
     const formulario = event.currentTarget;
     if (!formulario.reportValidity() || enviandoReserva) return;
     const data = new FormData(formulario);
+    if (faltaControl(data)) return setReservationStatus('Completa la verificación antes de enviar.');
     setEnviandoReserva(true);
     setReservationStatus('');
     try {
@@ -432,6 +440,7 @@ function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...datosControl(data),
           tipoSolicitud: 'reserva',
           nombre: String(data.get('name') ?? ''),
           contacto: String(data.get('contact') ?? ''),
@@ -454,6 +463,7 @@ function App() {
     } catch {
       setReservationStatus('No se pudo enviar la solicitud. Inténtalo de nuevo o llámanos al +34 928 896 097.');
     } finally {
+      nuevaReserva(n=>n+1);
       setEnviandoReserva(false);
     }
   }
@@ -760,6 +770,7 @@ function App() {
               <label>{t('form.personas')}<input type="number" min="1" max="100" name="eventPeople" required placeholder={t('form.personas.ph')} data-testid="input-event-people" /></label>
               <label className="full-field">{t('form.detalles')}<textarea name="details" required rows={3} placeholder={t('form.detalles.ph')} data-testid="input-event-details" /></label>
             </div>
+            <ControlSolicitud key={intentoEvento} accion="celebracion" />
             <button className="button button-gold form-submit" type="submit" disabled={enviandoCelebracion} data-testid="button-event-submit">
               {enviandoCelebracion ? 'Enviando…' : 'Enviar solicitud'}
               <ArrowRight size={16} />
@@ -788,6 +799,7 @@ function App() {
               <label>{t('form.personas')}<input type="number" min="1" max="20" name="people" required placeholder="Ej. 4" data-testid="input-reservation-people" /></label>
               <label className="full-field">{t('form.comentarios')} <span className="optional">{t('form.opcional')}</span><textarea name="comments" rows={2} placeholder={t('form.comentarios.ph')} data-testid="input-reservation-comments" /></label>
             </div>
+            <ControlSolicitud key={intentoReserva} accion="reserva" />
             <button className="button button-gold form-submit" type="submit" disabled={enviandoReserva} data-testid="button-reservation-submit">{enviandoReserva ? 'Enviando…' : 'Enviar solicitud'} <ArrowRight size={16} /></button>
             <p className="form-disclaimer">Recibirás un aviso de que la solicitud llegó. La reserva solo queda confirmada cuando el local te responda.</p>
             {reservationStatus && <p className="form-status" role="status" data-testid="status-reservation">{reservationStatus}</p>}

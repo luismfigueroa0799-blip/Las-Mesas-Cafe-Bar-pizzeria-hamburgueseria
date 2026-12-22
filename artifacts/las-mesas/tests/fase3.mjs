@@ -45,6 +45,15 @@ test('F3.3 NAT y ventanas por persona',async()=>{
   assert.equal(await limitar(req,out,'login',r.contacto,601000),false);
   assert.ok(await limitar(req,out,'codigo',r.contacto,601000));
 });
+test('Antispam: alias de Gmail comparten cuota y se respetan otros proveedores',async()=>{
+  for(const correo of ['prueba@gmail.com','PRUEBA+uno@gmail.com','pr.ueba@gmail.com','prueba@googlemail.com'])
+    assert.ok(await limitar({},res(),'reserva',correo,601000));
+  const out=res();
+  assert.equal(await limitar({},out,'reserva','prueba+dos@gmail.com',601000),false);
+  assert.equal(out.code,429);
+  assert.equal(out.headers['Retry-After'],'599');
+  assert.ok(await limitar({},res(),'reserva','prueba@otro.invalid',601000));
+});
 test('F3.4 contadores opacos y fallback local',async()=>{
   const args=[];
   const db={async query(sql,v){assert.match(sql,/on conflict/);args.push(v);return {rows:[{total:1}]}}};
@@ -97,6 +106,8 @@ test('F3.7 límite de intentos y tarea autenticada',async t=>{
 });
 test('F3.8 propuesta de firewall y configuración de la cola',()=>{
   const reglas=JSON.parse(readFileSync(new URL('../docs/Firewall-Fase-3.json',import.meta.url),'utf8'));
+  const soloReservas=JSON.parse(readFileSync(new URL('../docs/Firewall-Reservas.json',import.meta.url),'utf8'));
+  assert.deepEqual(soloReservas,{...reglas[1],name:'Rate limit /api/solicitud-celebracion POST'});
   assert.deepEqual(reglas.map(r=>r.conditionGroup[0].conditions[0].value),['/api/admin-login','/api/solicitud-celebracion']);
   for(const regla of reglas){
     assert.equal(regla.conditionGroup[0].conditions[1].value,'POST');

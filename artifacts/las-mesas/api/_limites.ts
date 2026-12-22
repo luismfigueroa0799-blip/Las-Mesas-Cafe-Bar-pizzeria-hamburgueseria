@@ -34,18 +34,28 @@ async function almacen(){
   await inicializacion;
   return pool;
 }
-export async function limitar(req:any,res:any,grupo:Grupo,valor:unknown,now=Date.now(),db?:any){
+function claveContacto(texto:string){
+  if (texto.includes('@')) {
+    const gmail=/^([^@]+)@(?:gmail|googlemail)\.com$/.exec(texto);
+    if (!gmail) return texto;
+    const cuenta=gmail[1].split('+')[0].replace(/\./g,'');
+    return cuenta ? cuenta+'@gmail.com' : texto;
+  }
+  const cifras=texto.replace(/\D/g,'');
+  return cifras.replace(/^(?:0034|34)(?=[6789]\d{8}$)/,'');
+}
+export async function limitar(req:any,res:any,grupo:Grupo,valor:unknown,now=Date.now(),db?:any,ambito:'ambos'|'red'|'persona'='ambos'){
   const tramo=Math.floor(now/1000/ventana);
   const ip=(process.env.VERCEL==='1' && (req.headers?.get?.('x-vercel-forwarded-for') ?? req.headers?.['x-vercel-forwarded-for'])) || req.socket?.remoteAddress || 'local';
   const texto=typeof valor==='string'?valor.trim().toLowerCase():'';
-  const contacto=grupo==='reserva' && !texto.includes('@') ? texto.replace(/\D/g,'') : texto;
+  const contacto=grupo==='reserva' ? claveContacto(texto) : texto;
   const hash=(s:string)=>createHmac('sha256',process.env.RATE_LIMIT_SECRET||temporal).update(s).digest('hex');
   const red=hash((grupo==='reserva'?'publico':'personal')+':'+ip);
   const persona=hash(grupo+':'+(contacto || red));
   const [maxRed,maxPersona]=cuotas[grupo];
   async function evaluar(base?:any){
-    if (await sumar(red,tramo,base)>maxRed) return false;
-    return !contacto || await sumar(persona,tramo,base)<=maxPersona;
+    if (ambito!=='persona' && await sumar(red,tramo,base)>maxRed) return false;
+    return ambito==='red' || !contacto || await sumar(persona,tramo,base)<=maxPersona;
   }
   let ok;
   try {ok=await evaluar(db??await almacen());}
