@@ -1,3 +1,4 @@
+import { ContactoSolicitud } from './ContactoSolicitud';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CalendarDays, Clock3, RefreshCw, Users } from 'lucide-react';
 import { Link } from 'wouter';
@@ -112,11 +113,11 @@ export default function ReservasAdmin() {
           : <div className="admin-celebraciones-lista">{visibles.map((reserva) => (
             <article className="admin-celebracion" key={reserva.id}>
               <header className="admin-celebracion-cabecera">
-                <div><span className="admin-eyebrow">{reserva.codigo || `Solicitud #${reserva.id}`}</span><h2>{reserva.nombre}</h2></div>
+                <div><span className="admin-eyebrow">{reserva.codigo || `Solicitud #${reserva.id}`}</span><h2 dir="auto">{reserva.nombre}</h2></div>
                 <label className="admin-celebracion-estado"><span>Estado</span><select value={reserva.estado || 'pendiente'} disabled={guardando === reserva.id} onChange={(event) => void cambiarEstado(reserva, event.target.value as EstadoReserva)}>{ESTADOS.map((estado) => <option key={estado.value} value={estado.value}>{estado.label}</option>)}</select></label>
               </header>
-              <div className="admin-celebracion-meta"><span><CalendarDays size={15} /> {reserva.fecha}</span><span><Clock3 size={15} /> {String(reserva.hora).slice(0, 5)}</span><span><Users size={15} /> {reserva.numero_personas} personas</span><a href={reserva.contacto.includes('@') ? `mailto:${reserva.contacto}` : `tel:${reserva.contacto.replace(/[^+\d]/g, '')}`}>{reserva.contacto}</a><small>Recibida: {fechaLegible(reserva.fecha_creacion)}</small></div>
-              {reserva.comentarios && <p className="admin-celebracion-detalles">{reserva.comentarios}</p>}
+              <div className="admin-celebracion-meta"><span><CalendarDays size={15} /> {reserva.fecha}</span><span><Clock3 size={15} /> {String(reserva.hora).slice(0, 5)}</span><span><Users size={15} /> {reserva.numero_personas} personas</span><ContactoSolicitud valor={reserva.contacto} /><small>Recibida: {fechaLegible(reserva.fecha_creacion)}</small></div>
+              {reserva.comentarios && <p dir="auto" className="admin-celebracion-detalles">{reserva.comentarios}</p>}
             </article>
           ))}</div>}
       <p className="admin-celebraciones-pie">Las solicitudes se actualizan cada 30 segundos. Solo cambia a «Confirmada» después de comprobar que hay mesa disponible y avisar al cliente.</p>

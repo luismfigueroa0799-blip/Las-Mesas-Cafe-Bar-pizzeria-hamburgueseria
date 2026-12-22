@@ -1,0 +1,12 @@
+[
+  {
+    "nombre": "Send a text message",
+    "text": "={{ String(($('Preparar aviso').first().json.mensaje) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+    "parse_mode": "HTML"
+  },
+  {
+    "nombre": "Avisar seguimiento",
+    "text": "={{ String(('⏰ Solicitud de celebración pendiente: ' + $json.codigo + '\\n' + $json.nombre + ' · ' + $json.tipo_evento + '\\nFecha: ' + $json.fecha_aproximada + ' · ' + $json.numero_personas + ' personas\\nContacto: ' + $json.contacto) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+    "parse_mode": "HTML"
+  }
+]

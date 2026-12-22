@@ -1,0 +1,7 @@
+[
+  {
+    "nombre": "Avisar al local por Telegram",
+    "text": "={{ String(($json.mensaje) ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+    "parse_mode": "HTML"
+  }
+]

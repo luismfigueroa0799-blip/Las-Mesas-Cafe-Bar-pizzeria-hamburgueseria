@@ -1,3 +1,4 @@
+import { ContactoSolicitud } from './ContactoSolicitud';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CalendarDays, RefreshCw, Users } from 'lucide-react';
 import { Link } from 'wouter';
@@ -116,11 +117,11 @@ export default function CelebracionesAdmin() {
           : <div className="admin-celebraciones-lista">{visibles.map((item) => (
             <article className="admin-celebracion" key={item.id}>
               <header className="admin-celebracion-cabecera">
-                <div><span className="admin-eyebrow">{item.codigo || `Solicitud #${item.id}`}</span><h2>{item.nombre}</h2><p>{item.tipo_evento || 'Celebración'}</p></div>
+                <div><span className="admin-eyebrow">{item.codigo || `Solicitud #${item.id}`}</span><h2 dir="auto">{item.nombre}</h2><p>{item.tipo_evento || 'Celebración'}</p></div>
                 <label className="admin-celebracion-estado"><span>Estado</span><select value={item.estado || 'nueva'} disabled={guardando === item.id} onChange={(event) => void cambiarEstado(item, event.target.value as EstadoCelebracion)}>{ESTADOS.map((estado) => <option key={estado.value} value={estado.value}>{estado.label}</option>)}</select></label>
               </header>
-              <div className="admin-celebracion-meta"><span><CalendarDays size={15} /> Fecha solicitada: {item.fecha_aproximada || 'A concretar'}</span><span><Users size={15} /> {item.numero_personas} personas</span><a href={item.contacto.includes('@') ? `mailto:${item.contacto}` : `tel:${item.contacto.replace(/[^+\d]/g, '')}`}>{item.contacto}</a><small>Recibida: {fechaLegible(item.fecha_creacion)}</small></div>
-              {item.detalles && <p className="admin-celebracion-detalles">{item.detalles}</p>}
+              <div className="admin-celebracion-meta"><span><CalendarDays size={15} /> Fecha solicitada: {item.fecha_aproximada || 'A concretar'}</span><span><Users size={15} /> {item.numero_personas} personas</span><ContactoSolicitud valor={item.contacto} /><small>Recibida: {fechaLegible(item.fecha_creacion)}</small></div>
+              {item.detalles && <p dir="auto" className="admin-celebracion-detalles">{item.detalles}</p>}
             </article>
           ))}</div>}
       <p className="admin-celebraciones-pie">La lista se actualiza automáticamente cada 30 segundos. La confirmación de una celebración siempre debe acordarse con el cliente.</p>
