@@ -149,7 +149,7 @@ async function atender(req: Req, res: Res): Promise<void> {
         );
       }
       const { rows } = await pool.query(
-        "select id_pedido as codigo, direccion, estado_cocina as estado from public.pedidos where reparto_token_hash=$1 and reparto_expira>now() and estado_cocina in ('en_reparto','entregado')",
+        "select id_pedido as codigo, case when estado_cocina='en_reparto' then direccion end as direccion, estado_cocina as estado from public.pedidos where reparto_token_hash=$1 and reparto_expira>now() and estado_cocina in ('en_reparto','entregado')",
         [hash],
       );
       if (!rows.length) { responder(res, { error: 'Este enlace ha caducado o ya no está disponible.' }, 404); return; }

@@ -40,7 +40,7 @@ export async function vincular(url:string,ref:string,esperado:number) {
   const sesion=sesionDeUrl(url);
   if(!ref || !Number.isSafeInteger(esperado) || esperado<=0) throw Error('Pedido no válido');
   const resp=await fetch('https://api.stripe.com/v1/checkout/sessions/'+sesion,{
-    headers:{Authorization:'Bearer '+process.env.STRIPE_SECRET_KEY},signal:AbortSignal.timeout(7000)
+    redirect:'error',headers:{Authorization:'Bearer '+process.env.STRIPE_SECRET_KEY},signal:AbortSignal.timeout(7000)
   });
   if(!resp.ok) throw Error('Stripe no reconoce la sesión');
   const s:any=await resp.json();

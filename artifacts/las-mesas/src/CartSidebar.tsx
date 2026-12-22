@@ -200,9 +200,18 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
 
 
 
-  // Pedir la ubicación automáticamente al abrir el carrito si es a domicilio.
+  const solicitudGps = useRef(0);
   useEffect(() => {
-    if (!open || soloPremio || tipoEntregaActiva !== 'domicilio' || distanciaCalculada !== null) return;
+    setDistanciaCalculada(null);
+    setUbicacionError('');
+    setPidiendoUbicacion(false);
+    return () => { solicitudGps.current++; };
+  }, [open, soloPremio, tipoEntregaActiva]);
+
+  function calcularEnvio() {
+    if (!open || soloPremio || tipoEntregaActiva !== 'domicilio' || pidiendoUbicacion) return;
+    const solicitud = ++solicitudGps.current;
+    setDistanciaCalculada(null);
     if (!navigator.geolocation) {
       setUbicacionError('Tu navegador no permite obtener la ubicación.');
       return;
@@ -210,18 +219,20 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
     setPidiendoUbicacion(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (solicitud !== solicitudGps.current) return;
         const d = calcularDistanciaKm(LOCAL_LAT, LOCAL_LON, pos.coords.latitude, pos.coords.longitude);
         setDistanciaCalculada(Math.round(d * 10) / 10);
         setUbicacionError('');
         setPidiendoUbicacion(false);
       },
       () => {
+        if (solicitud !== solicitudGps.current) return;
         setUbicacionError('No se pudo obtener tu ubicación. Activa el permiso del navegador.');
         setPidiendoUbicacion(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  }, [open, soloPremio, tipoEntregaActiva, distanciaCalculada]);
+  }
 
   const distanciaNum = distanciaCalculada ?? 0;
   const distanciaValida = distanciaCalculada !== null && distanciaNum > 0;
@@ -353,7 +364,7 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
         recargo: recargo.toFixed(2),
         costoEnvio: costoEnvio.toFixed(2),
         envio: costoEnvio.toFixed(2),
-        distanciaKm: distanciaValida ? String(distanciaNum) : '',
+        distanciaKm: tipoEntregaActiva === 'domicilio' && distanciaValida ? String(distanciaNum) : '',
         direccion: esMesaPorQR
           ? ''
           : {
@@ -586,6 +597,9 @@ const CartSidebar: React.FC<CartSidebarProps> = ({ open, onClose, mesaUrl, tipoE
                   <div className="cart-address">
                     <div className="cart-field cart-field-wide">
                       <span>{t('carrito.distancia.gps')}</span>
+                      <button type="button" className="cart-checkout w-full" disabled={pidiendoUbicacion || cargando} onClick={calcularEnvio}>
+                        {t('carrito.distancia.calcular')}
+                      </button>
                       {pidiendoUbicacion ? (
                         <p className="cart-mesa">📍 Obteniendo tu ubicación…</p>
                       ) : distanciaValida ? (

@@ -307,7 +307,7 @@ async function atender(req: Req, res: Res): Promise<void> {
   const destino = urlWebhook();
   try {
     const r = await g.fetch(destino, {
-      method: 'POST',
+      method: 'POST', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(20000),

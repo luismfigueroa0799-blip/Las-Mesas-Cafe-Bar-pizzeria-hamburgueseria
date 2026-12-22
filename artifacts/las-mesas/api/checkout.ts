@@ -401,7 +401,7 @@ async function crearSesionStripePropia(
     if (metadata.pedido_id) anadirParametros(partes, 'client_reference_id', metadata.pedido_id);
 
     const r = await g.fetch('https://api.stripe.com/v1/checkout/sessions', {
-      method: 'POST',
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: 'Bearer ' + secretKey,
         'Content-Type': 'application/x-www-form-urlencoded',

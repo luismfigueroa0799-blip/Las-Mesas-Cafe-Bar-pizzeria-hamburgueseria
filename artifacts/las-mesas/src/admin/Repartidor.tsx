@@ -25,7 +25,10 @@ export default function Repartidor() {
       if (!respuesta.ok) throw new Error(datos.error || 'No se pudo abrir el reparto.');
       setPedido(datos.pedido);
     } catch (fallo) {
-      if (!signal?.aborted) setError(fallo instanceof Error ? fallo.message : 'No se pudo conectar.');
+      if (!signal?.aborted) {
+        setPedido(null);
+        setError(fallo instanceof Error ? fallo.message : 'No se pudo conectar.');
+      }
     } finally {
       if (!signal?.aborted) setOcupado(false);
     }

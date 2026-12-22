@@ -31,6 +31,8 @@ const root='https://api.stripe.com/v1/checkout/sessions';
 const session={id:'cs_test_Mock',url:'https://checkout.stripe.com/c/pay/cs_test_Mock',metadata:{pedido_id:'102'},currency:'eur',amount_total:1010,livemode:false,status:'open',mode:'payment'};
 const urls=[];
 globalThis.fetch=async (url,options)=>{
+  assert.equal(options.redirect,'error');
+  assert.ok(options.signal instanceof AbortSignal);
   urls.push(url);
   if(url===root)sesiones.push(new URLSearchParams(options.body));
   return Response.json(session);

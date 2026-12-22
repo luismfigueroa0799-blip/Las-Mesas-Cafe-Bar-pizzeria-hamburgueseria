@@ -179,7 +179,7 @@ async function atender(req: Req, res: Res): Promise<void> {
     return;
   }
   const webhook = urlWebhookN8n(true);
-  if (!webhook) {
+  if (!webhook.startsWith('https://')) {
     log('N8N_WEBHOOK_MESA_URL no está configurada');
     return responder(
       res,
@@ -196,7 +196,7 @@ async function atender(req: Req, res: Res): Promise<void> {
 
   try {
     const respuesta = await g.fetch(webhook, {
-      method: 'POST',
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items,

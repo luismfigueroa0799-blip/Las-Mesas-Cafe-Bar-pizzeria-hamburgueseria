@@ -148,7 +148,7 @@ async function atender(req: Req, res: Res): Promise<void> {
 
   try {
     const respuesta = await fetch('https://api.cloudinary.com/v1_1/' + cloud.hostname + '/image/upload', {
-      method: 'POST',
+      method: 'POST', redirect: 'error',
       headers: { Authorization: 'Basic ' + credenciales },
       body: formulario,
       signal: AbortSignal.timeout(20000),

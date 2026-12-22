@@ -86,7 +86,7 @@ async function atender(req: Req, res: Res): Promise<void> {
     const respuesta = await g.fetch(
       `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
       {
-        signal: AbortSignal.timeout(6000), headers: { Authorization: `Bearer ${secretKey}` },
+        redirect: 'error', signal: AbortSignal.timeout(6000), headers: { Authorization: `Bearer ${secretKey}` },
       },
     );
 
