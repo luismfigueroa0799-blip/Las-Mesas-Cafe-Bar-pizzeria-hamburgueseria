@@ -1,6 +1,6 @@
 import { proteger, entrada } from './_entrada.js';
 import {registrarEfectivo,avisosEfectivo} from './_efectivo.js';
-import { vincular, entornoValido, conexion } from './_pagos.js';
+import { vincular, entornoValido, conexion, type EtapaVinculo } from './_pagos.js';
 import { rechazo } from './_servicios.js';
 // La web crea el pedido en Neon y una sesión Stripe. n8n recibe los datos al confirmar el pago.
 type Global = Record<string, any>;
@@ -349,7 +349,9 @@ function anadirParametros(destino: string[], prefijo: string, valor: unknown): v
   destino.push(prefijo + '=' + encodeURIComponent(String(valor)));
 }
 
+type EtapaPago = EtapaVinculo | 'neon_pedido' | 'preparar' | 'stripe_creacion' | 'respuesta_stripe' | 'importe' | 'url_ausente' | 'responder';
 async function crearSesionStripePropia(
+  etapa: (paso: EtapaPago, estado?: number) => void,
   lineas: Array<{ nombre: string; cantidad: number; precio: number }>,
   metadata: Record<string, string>,
   urlExito: string,
@@ -400,6 +402,7 @@ async function crearSesionStripePropia(
     anadirParametros(partes, 'payment_intent_data', { metadata });
     if (metadata.pedido_id) anadirParametros(partes, 'client_reference_id', metadata.pedido_id);
 
+    etapa('stripe_creacion');
     const r = await g.fetch('https://api.stripe.com/v1/checkout/sessions', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: {
@@ -409,28 +412,25 @@ async function crearSesionStripePropia(
       body: partes.join('&'),
     });
 
-    const texto = await r.text();
     if (!r.ok) {
-
-      log('[checkout] Stripe no acepto la sesion propia:', r.status, texto.slice(0, 400));
+      etapa('stripe_creacion', r.status);
       return null;
     }
-    const datos: any = JSON.parse(texto);
+    etapa('respuesta_stripe');
+    const datos: any = JSON.parse(await r.text());
     if (totalEsperadoCentimos !== undefined &&
         (datos.amount_total !== totalEsperadoCentimos || datos.currency !== 'eur')) {
-
+      etapa('importe');
       return null;
     }
     const url = String(datos?.url ?? '');
     if (!url) {
-
+      etapa('url_ausente');
       return null;
     }
 
     return { id: String(datos?.id ?? ''), url };
-  } catch (error) {
-
-    log('[checkout] no se pudo crear la sesion propia de Stripe:', error);
+  } catch {
     return null;
   }
 }
@@ -511,7 +511,6 @@ async function crearPedido(datos: {
       estado: 'pendiente',
     });
     if (id) {
-      log('[checkout] Pedido creado en Neon', { id, id_pedido: datos.codigo });
       return { id, base: 'neon' };
     }
     log('[checkout] no se pudo crear el pedido en Neon');
@@ -1087,12 +1086,24 @@ async function atender(req: Req, res: Res): Promise<void> {
     '&session_id={CHECKOUT_SESSION_ID}';
   const urlCancelacion = base + '/?pedido=cancelado&mesa=' + encodeURIComponent(mesa);
 
+  // Estado por petición. Nunca registrar cuerpos, claves, URLs ni mensajes del proveedor.
+  let paso: EtapaPago = 'neon_pedido';
+  let http: number | undefined;
+  const etapa = (nombre: EtapaPago, estado?: number) => {
+    paso = nombre;
+    http = estado;
+  };
+  const fallo = () => console.error('[checkout]', { paso, http });
   try {
     const nuevo = await crearPedido({
       lineas, total: totalEuros, nombre, telefono: telefonoFinal,
       direccion: direccionFinal, tipo: tipoEntrega, codigo: codigoPedido,
     });
-    if (!nuevo) return responder(res,{error:'No se pudo guardar el pedido.'},503);
+    if (!nuevo) {
+      fallo();
+      return responder(res,{error:'No se pudo guardar el pedido.'},503);
+    }
+    etapa('preparar');
     const pedidoId=String(nuevo.id);
     const metadataPlanaBruto: Record<string, string> = {
       // ── Formato plano ──
@@ -1151,6 +1162,7 @@ async function atender(req: Req, res: Res): Promise<void> {
     }
 
     const propia = await crearSesionStripePropia(
+      etapa,
       lineas,
       metadataPlana,
       urlExito,
@@ -1161,9 +1173,13 @@ async function atender(req: Req, res: Res): Promise<void> {
       ],
       totalCentimos,
     );
-    if (!propia) return responder(res,{error:'No se pudo iniciar el pago en Stripe.'},502);
+    if (!propia) {
+      fallo();
+      return responder(res,{error:'No se pudo iniciar el pago en Stripe.'},502);
+    }
     const urlSesion = propia.url;
-    const session_id=await vincular(urlSesion,pedidoId,totalCentimos);
+    const session_id=await vincular(urlSesion,pedidoId,totalCentimos,etapa);
+    etapa('responder');
     info('[checkout] Pedido vinculado en Neon', {pedido_id:pedidoId,total_centimos:totalCentimos,tipoEntrega});
     responder(res, {
       session_id,
@@ -1180,7 +1196,7 @@ async function atender(req: Req, res: Res): Promise<void> {
       })),
     });
   } catch {
-    log('[checkout] No se pudo guardar o vincular el pedido');
+    fallo();
     responder(
       res,
       {

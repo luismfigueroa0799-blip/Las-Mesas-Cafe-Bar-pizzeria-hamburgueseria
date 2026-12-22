@@ -36,21 +36,31 @@ export function sesionDeUrl(url:string) {
   if (!id || !entornoValido(id.startsWith('cs_live_'))) throw Error('Entorno de pago incorrecto');
   return id;
 }
-export async function vincular(url:string,ref:string,esperado:number) {
+export type EtapaVinculo = 'validar_url' | 'stripe_consulta' | 'validar_sesion' | 'neon_tabla' | 'neon_vinculo' | 'validar_vinculo';
+export async function vincular(url:string,ref:string,esperado:number,
+  etapa:(paso:EtapaVinculo,estado?:number)=>void=()=>{}) {
+  etapa('validar_url');
   const sesion=sesionDeUrl(url);
   if(!ref || !Number.isSafeInteger(esperado) || esperado<=0) throw Error('Pedido no válido');
+  etapa('stripe_consulta');
   const resp=await fetch('https://api.stripe.com/v1/checkout/sessions/'+sesion,{
     redirect:'error',headers:{Authorization:'Bearer '+process.env.STRIPE_SECRET_KEY},signal:AbortSignal.timeout(7000)
   });
-  if(!resp.ok) throw Error('Stripe no reconoce la sesión');
+  if(!resp.ok) {
+    etapa('stripe_consulta',resp.status);
+    throw Error('Stripe no reconoce la sesión');
+  }
+  etapa('validar_sesion');
   const s:any=await resp.json();
   if(s.id!==sesion || s.mode!=='payment' || s.currency!=='eur' || s.status!=='open' ||
      s.amount_total!==esperado || !entornoValido(s.livemode)) throw Error('Revisar el total y la sesión');
+  etapa('neon_tabla');
   const db=conexion();
   await db.query(`CREATE TABLE IF NOT EXISTS ${tabla} (
     sesion text PRIMARY KEY, pedido bigint UNIQUE NOT NULL, centimos integer NOT NULL,
     confirmado timestamptz, evento text UNIQUE, enviados text[] NOT NULL DEFAULT '{}',
     intentos int NOT NULL DEFAULT 0, siguiente timestamptz, terminado boolean NOT NULL DEFAULT false)`);
+  etapa('neon_vinculo');
   const filtro=/^[1-9]\d*$/.test(ref)?'id=$2::bigint':'id_pedido=$2';
   const r=await db.query(`INSERT INTO ${tabla} AS t (sesion,pedido,centimos)
     SELECT $1,id,$3::int FROM public.pedidos WHERE ${filtro} AND round(total::numeric*100)=$3
@@ -58,6 +68,7 @@ export async function vincular(url:string,ref:string,esperado:number) {
     AND lower(estado) IN ('pendiente','pendiente_pago','pendiente_de_pago')
     ON CONFLICT(sesion) DO UPDATE SET sesion=excluded.sesion
     WHERE t.pedido=excluded.pedido AND t.centimos=excluded.centimos RETURNING pedido`,[sesion,ref,esperado,s.metadata?.pedido_id || s.client_reference_id || '',s.client_reference_id || null]);
+  etapa('validar_vinculo');
   if(r.rowCount!==1) throw Error('El pedido y el pago no coinciden');
   return sesion;
 }
